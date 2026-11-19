@@ -1080,7 +1080,9 @@
         "questName_en_US": "[Quest] SSC golden chest",
         "questCategory": "任务洞窟",
         "questCategory_en_US": "Request Caves",
-        "_TYPE":"quest"
+        "_TYPE":"quest",
+        "_RTT_ALWAYS": true,
+        "_RTT": ["City_RoyalCityLuknalia", "input swipe 300 900 700 500"]
     },
 
     "Scorpionesses":{

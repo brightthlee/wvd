@@ -154,6 +154,7 @@ class FarmQuest:
     _TIPS = None
     _KEEP_PROGRESS = False # Keep the remaining targets when the game is restarted inside the dungeon, instead of starting the target list over (for long multi-floor quests).
     _NOROUTE_DONE = False # When a position target is clicked and the game reports "route cannot be found", treat that target as done (for cells that cannot be stood on, such as teleporters).
+    _RTT_ALWAYS = False # Return to town whenever the world map shows up after leaving the dungeon, ignoring the rest interval (for quests whose every lap starts in town).
 
     def __getattr__(self, name):
         # 当访问不存在的属性时，抛出AttributeError
@@ -1822,6 +1823,7 @@ def Factory():
                             )
                             or ShouldReassembleParty()
                             or ShouldEmulatorRestart()
+                            or quest._RTT_ALWAYS
                         ):
                         TeleportFromDungeonToCity(*quest._RTT)
                         return IdentifyState()
@@ -3716,7 +3718,10 @@ def Factory():
                             else:
                                 Press([pos[0]+300,pos[1]+150])
                                 break
-                        FindCoordsOrElseExecuteFallbackAndWait("guildRequest",["leave",[1,1]],1)
+                        # Accepting the request returns to the guild menu; leave it so the next step starts from the town
+                        # instead of waiting there until the game gets restarted.
+                        Press(FindCoordsOrElseExecuteFallbackAndWait("leave",[1,1],1))
+                        FindCoordsOrElseExecuteFallbackAndWait("Inn",[1,1],1)
                     RestartableSequenceExecution(
                         lambda: logger.info(_("第三步: 领取任务")),
                         lambda: stepThree()
