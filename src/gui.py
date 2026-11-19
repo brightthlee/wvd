@@ -1109,7 +1109,7 @@ class ConfigPanelApp:
         SaveConfigToFile(new_config)
 
     def set_language(self, kind, value):
-        if value not in ("zh_CN", "en_US"):
+        if value not in ("zh_CN", "en_US") and not (kind == "game" and value == "zh_TW"):
             return {"ok": False, "error": "unsupported language"}
         with self._lock:
             key = "LANGUAGE_SCRIPT" if kind in ("script", "gui") else "LANGUAGE_GAME"

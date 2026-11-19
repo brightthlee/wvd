@@ -1701,7 +1701,7 @@ def Factory():
                 return False
         except FileNotFoundError:
             return False # No labels for this language, nothing to compare with.
-        optionPos = {"en_US": [305, 827], "zh_CN": [313, 893]}.get(LANGUAGE_GAME)
+        optionPos = {"en_US": [305, 827], "zh_CN": [313, 893], "zh_TW": [313, 960]}.get(LANGUAGE_GAME)
         if optionPos is None:
             logger.error(_("不支持自动切换到游戏语言{a}.".format(a=LANGUAGE_GAME)))
             return False
