@@ -2899,6 +2899,7 @@ def Factory():
                             Press([1,1])
                             Sleep(0.1)
                         counter_trychar = -1
+                        counter_wait = 0
                         while 1:
                             counter_trychar += 1
                             scn=ScreenShot()
@@ -2922,8 +2923,21 @@ def Factory():
                                         PressReturn()
                                         if time.time()-t<0.3:
                                             Sleep(0.3-(time.time()-t))
+                                    # The healing animation can swallow the back presses above; keep going back
+                                    # until the dungeon screen is visible again.
+                                    for underscore in range(10):
+                                        Sleep(1.5)
+                                        if CheckIf(ScreenShot(),"dungFlag",[[833-50, 287-50,100,100]]):
+                                            break
+                                        PressReturn()
                                     shouldRecover = False
                                     break
+                            elif counter_wait < 5:
+                                # The character panel may still be animating in; wait a few seconds and look again
+                                # instead of aborting with the panel left open.
+                                counter_wait += 1
+                                Sleep(1)
+                                continue
                             else:
                                 logger.info(_("自动回复异常, 中止本次回复."))
                                 break
