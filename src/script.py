@@ -3724,7 +3724,7 @@ def Factory():
 
                     RestartableSequenceExecution(
                         lambda: logger.info(_("第四步: 进入忍洞")),
-                        lambda: TeleportFromCityToWorldLocation("SSC/SSC","input swipe 700 500 600 600")
+                        lambda: TeleportFromCityToWorldLocation("SSC/SSC","input swipe 700 500 300 900")
                         )
                     RestartableSequenceExecution(
                         lambda: logger.info(_("第五步: 关闭陷阱")),
