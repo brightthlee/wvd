@@ -3704,11 +3704,22 @@ def Factory():
                         )
                     runtimeContext._LAPTIME = time.time()
                     runtimeContext._COUNTERDUNG+=1
+                    def resetKarmaStep():
+                        Press(FindCoordsOrElseExecuteFallbackAndWait("cursedWheel",["ruins",[1,1]],1))
+                        Press(FindCoordsOrElseExecuteFallbackAndWait("SSC/Leap",["specialRequest",[1,1]],1))
+                        # A greyed leap button (quest not accepted yet) never opens the confirmation dialog;
+                        # skip the reset then instead of clicking until the restart limit is hit.
+                        for _attempt in range(3):
+                            Press(FindCoordsOrElseExecuteFallbackAndWait("leap","leap",1))
+                            Sleep(2)
+                            pos = CheckIf(ScreenShot(),"OK")
+                            if pos:
+                                Press(pos)
+                                return
+                        logger.info(_("跳跃按钮不可用, 跳过重置因果"))
                     RestartableSequenceExecution(
                         lambda: logger.info(_("第一步: 重置因果")),
-                        lambda:Press(FindCoordsOrElseExecuteFallbackAndWait("cursedWheel",["ruins",[1,1]],1)),
-                        lambda:Press(FindCoordsOrElseExecuteFallbackAndWait("SSC/Leap",["specialRequest",[1,1]],1)),
-                        lambda:Press(FindCoordsOrElseExecuteFallbackAndWait("OK","leap",1)),
+                        lambda: resetKarmaStep(),
                         )
                     Sleep(10)
                     RestartableSequenceExecution(
