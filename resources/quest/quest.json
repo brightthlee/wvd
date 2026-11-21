@@ -742,10 +742,11 @@
             ["chest"],
             ["LBC/LBC_quit"]
         ],
+        "_RTT":["City_RoyalCityLuknalia","input swipe 400 400 500 300",[500,1100]],
         "_EOT":
         [
             ["town","world"],
-            ["worldmap","LBC/LBC","input swipe 400 400 400 500"]
+            ["worldmap","LBC/LBC","input swipe 100 300 100 1000"]
         ]
     },
 
