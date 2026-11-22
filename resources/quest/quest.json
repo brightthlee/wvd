@@ -1083,7 +1083,7 @@
         "questCategory_en_US": "Request Caves",
         "_TYPE":"quest",
         "_RTT_ALWAYS": true,
-        "_RTT": ["City_RoyalCityLuknalia", "input swipe 300 900 700 500"]
+        "_RTT": ["City_RoyalCityLuknalia", "input swipe 556 1383 856 971"]
     },
 
     "Scorpionesses":{
