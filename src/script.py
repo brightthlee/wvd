@@ -1744,7 +1744,9 @@ def Factory():
         # 调整条目以找到跳跃目标
         FindCoordsOrElseExecuteFallbackAndWait(["cursedWheelTitle","accept_death_cursedWheel_timeLeap"],["cursedWheel","ruins","startdownload",[1,1]],1)
         Sleep(2)
-        if Press(CheckIf(ScreenShot(),target)):
+        # The shortcut leaps straight away when the target is already on screen, so it is only taken when there is no
+        # causality to adjust: the adjustment is done by the full flow below, before the leap.
+        if CSC_symbol == None and Press(CheckIf(ScreenShot(),target)):
             Sleep(2)
             Press(CheckIf(ScreenShot(),"leap"))
             Sleep(2)
