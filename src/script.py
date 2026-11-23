@@ -1943,7 +1943,13 @@ def Factory():
                     logger.info(_("不满足回城条件, 跳过回城."))
                     return State.EoT,DungeonState.Quit,screen
 
-            for city in ["City_RoyalCityLuknalia","City_fortress", "City_DHI","City_portTownGrandLegion"]:
+            cities = ["City_RoyalCityLuknalia","City_fortress", "City_DHI","City_portTownGrandLegion"]
+            if CheckIf(screen, "worldmapflag") and not any(CheckIf(screen, city) for city in cities):
+                # The world map is open but shows no town (it stays where the last search left it, e.g. on a cave).
+                # Bring the capital on screen first, otherwise the loop below never finds a town to go back to.
+                SwipeWorldMapUntilVisible(cities[0], None, [550,1])
+                screen = ScreenShot()
+            for city in cities:
                 if CheckIf(screen,city):
                     FindCoordsOrElseExecuteFallbackAndWait(["Inn","dungFlag"],[city,[1,1]],1)
                     if CheckIf(scn:=ScreenShot(),"Inn"):
