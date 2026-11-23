@@ -302,6 +302,7 @@ _ = trans.gettext
 
 ###########################################
 QUEST_FILE_BASE = 'resources/quest/quest.json'
+DATABASE_FILE = 'resources/database.json' # Fixed game data (world map sweep, locations).
 QUEST_FILE_MOD = 'mod/quest.json'
 def _build_quest_data():
     try:
@@ -350,6 +351,7 @@ def _build_quest_data():
     return merged
 
 QUEST_DATA = _build_quest_data()
+DATABASE = LoadJson(ResourcePath(DATABASE_FILE)) or {}
 
 QUEST_CATEGORY_ORDER = {
     "最新任务": 0,

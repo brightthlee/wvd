@@ -1524,38 +1524,81 @@ def Factory():
                 "col_3_total_time": round(runtimeContext._TIME_COMBAT_TOTAL, 2),
             }
 
-    WORLDMAP_QUEST_SWIPES = 3 # How many times the quest's own swipe is tried before the clockwise tour starts.
-    WORLDMAP_TOUR_LAPS = 2
-    # One lap of the clockwise tour: the view moves right, down, left, up, so wherever the map was left it ends up
-    # touching all four edges and every part of it passes the screen. Each entry is a finger swipe and its count.
-    WORLDMAP_TOUR = [("input swipe 700 800 300 800", 4), ("input swipe 450 1100 450 500", 4),
-                     ("input swipe 300 800 700 800", 4), ("input swipe 450 500 450 1100", 4)]
+    # World map search. The map opens wherever it was left (e.g. at Deepsnow after a trip there), so the start point
+    # can be anywhere. The search first drags the map into its top-right corner, where it stops moving whatever the
+    # start was, then sweeps it in a serpentine: left to the edge, one step down, right to the edge, one step down, and
+    # so on to the bottom edge. The target template is checked after every drag, so the sweep only gets the target
+    # on screen and the template decides. Drags are slow (1000 ms): the map then moves about 1.4 times the finger
+    # distance and does not coast, so each step overlaps the previous view and no label is skipped.
+    WORLDMAP_LOCATIONS = DATABASE["worldMap"]["locations"] # Known views of each location, see resources/database.json.
+    WORLDMAP_SCAN = DATABASE["worldMap"]["scan"] # Drag commands and limits, see resources/database.json.
+    WORLDMAP_CORNER_DRAG = WORLDMAP_SCAN["cornerDrag"] # Finger left and down: the view moves to the top-right.
+    WORLDMAP_DRAG_LEFT = WORLDMAP_SCAN["dragLeft"] # Finger right: the view moves left.
+    WORLDMAP_DRAG_RIGHT = WORLDMAP_SCAN["dragRight"]
+    WORLDMAP_DRAG_DOWN = WORLDMAP_SCAN["dragDown"] # Finger up: the view moves down, about 2/3 of the screen.
+    WORLDMAP_SETTLE = WORLDMAP_SCAN["settleSeconds"] # Seconds the map needs to stop after a drag.
+    WORLDMAP_MAX_DRAGS = WORLDMAP_SCAN["maxDragsPerRow"] # The whole map is about 6 drags wide.
+    WORLDMAP_MAX_ROWS = WORLDMAP_SCAN["maxRows"] # The whole map is about 3 rows tall.
+    WORLDMAP_STILL_DIFF = WORLDMAP_SCAN["stillDiff"] # Mean gray difference below which two screenshots count as the same view.
     def SwipeWorldMapUntilVisible(target, swipe, press_any_key):
-        """Looks for the target on the world map before the search below does. The world map opens where it was
-        left (e.g. at Deepsnow after a trip there), while a quest's swipe assumes the default start, so that swipe
-        alone can push the map into its edge and never reach the target. So the quest's own swipe is used a few times
-        first (exactly what the search below does, so quests that find the target that way behave as before), then the
-        view is dragged around the map in a clockwise tour until the target shows up."""
+        """Brings the target on screen with the corner-and-serpentine sweep described above. The swipe and
+        press_any_key arguments are kept for the callers' signature; the sweep does not depend on the start point."""
         def visible():
             scn = ScreenShot()
             return bool(CheckIf(scn, target) or CheckIf(scn, "openworldmap") or CheckIf(scn, "dungflag"))
+        def small(scn):
+            return cv2.resize(cv2.cvtColor(scn, cv2.COLOR_BGR2GRAY), (90, 160)).astype(int)
+        def drag(cmd):
+            """Drags once. Returns True when the view did not move, i.e. an edge of the map stopped it."""
+            before = small(ScreenShot())
+            DeviceShell(cmd)
+            Sleep(WORLDMAP_SETTLE)
+            return float(np.abs(before - small(ScreenShot())).mean()) < WORLDMAP_STILL_DIFF
+        def corner():
+            """Drags into the top-right corner. Returns True when the target showed up on the way."""
+            for underscore in range(WORLDMAP_MAX_DRAGS):
+                stopped = drag(WORLDMAP_CORNER_DRAG)
+                if visible():
+                    return True
+                if stopped:
+                    break
+            return False
         if visible():
             return
-        for underscore in range(WORLDMAP_QUEST_SWIPES):
-            if isinstance(swipe, str):
-                DeviceShell(swipe)
-            Press(press_any_key)
-            Sleep(1)
+        if corner():
+            return
+        # The table in resources/database.json says which grid square of the map shows the target, as [row, col] counted
+        # from the corner: go there directly. If the template is not on that view, the sweep below runs as before.
+        known = [l for l in WORLDMAP_LOCATIONS if l.get("template") == target and l.get("grid")]
+        if known:
+            row, col = known[0]["grid"]
+            logger.info(_("世界地图: 按表直接前往第{a}行第{b}列.").format(a=row, b=col))
+            for underscore in range(col):
+                drag(WORLDMAP_DRAG_LEFT)
+                if visible():
+                    return
+            for underscore in range(row - 1):
+                drag(WORLDMAP_DRAG_DOWN)
+                if visible():
+                    return
+            logger.info(_("按表没有找到目标, 改为扫描整张地图."))
+            if corner():
+                return
+        horizontal = WORLDMAP_DRAG_LEFT
+        for underscore in range(WORLDMAP_MAX_ROWS):
+            for underscore2 in range(WORLDMAP_MAX_DRAGS):
+                stopped = drag(horizontal)
+                if visible():
+                    return
+                if stopped:
+                    break
+            stopped = drag(WORLDMAP_DRAG_DOWN)
             if visible():
                 return
-        logger.info(_("世界地图上没找到目标, 顺时针拖动一圈地图寻找."))
-        for underscore in range(WORLDMAP_TOUR_LAPS):
-            for cmd, count in WORLDMAP_TOUR:
-                for underscore2 in range(count):
-                    DeviceShell(cmd)
-                    Sleep(1)
-                    if visible():
-                        return
+            if stopped:
+                break
+            horizontal = WORLDMAP_DRAG_RIGHT if horizontal == WORLDMAP_DRAG_LEFT else WORLDMAP_DRAG_LEFT
+        logger.info(_("世界地图上没找到目标, 已从右上角扫描完整张地图."))
     def TeleportFromCityToWorldLocation(target, swipe, press_any_key = [550,1]):
         nonlocal runtimeContext
         FindCoordsOrElseExecuteFallbackAndWait(["intoWorldMap","dungFlag","worldmapflag","openworldmap"],["startdownload","closePartyInfo","closePartyInfo_fortress","closePartyInfo_waterway",[1,1]],1)
@@ -1624,6 +1667,7 @@ def Factory():
                 Sleep(0.5)
             Press([250,1500])
             runtimeContext._ZOOMWORLDMAP = True
+        SwipeWorldMapUntilVisible(target, swipe, press_any_key)
         pos = FindCoordsOrElseExecuteFallbackAndWait(target,[swipe,press_any_key],1)
 
         # 现在已经确保了可以看见target, 那么确保可以点击成功
