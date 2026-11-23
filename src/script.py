@@ -3389,6 +3389,14 @@ def Factory():
                     runtimeContext._COUNTERDUNG += 1
 
                     logger.info(_("第一步: 时间跳跃..."))
+                    # The princess route first (Impregnable Fortress Infiltration Operation), then the Basement Arrival.
+                    RestartableSequenceExecution(
+                        lambda: CursedWheelTimeLeap(target="InfiltrationOp",chapter = "cursedwheel_impregnableFortress")
+                        )
+                    Sleep(10)
+                    RestartableSequenceExecution(
+                        lambda: FindCoordsOrElseExecuteFallbackAndWait("Inn",["returntotown","returnText","leaveDung","blessing",[1,1]],2)
+                        )
                     RestartableSequenceExecution(    
                         lambda: CursedWheelTimeLeap(target="FortressArrival",chapter = "cursedwheel_impregnableFortress")
                         )
@@ -3413,12 +3421,7 @@ def Factory():
                             Press(FindCoordsOrElseExecuteFallbackAndWait("guild",[1,1],1))
                             Press(FindCoordsOrElseExecuteFallbackAndWait("7000G/illgonow",[1,1],1))
                             Sleep(15)
-                            FindCoordsOrElseExecuteFallbackAndWait(["7000G/olddist","7000G/iminhungry"],[1,1],2)
-                            if pos:=CheckIf(scn:=ScreenShot(),"7000G/olddist"):
-                                Press(pos)
-                            else:
-                                Press(CheckIf(scn,"7000G/iminhungry"))
-                                Press(FindCoordsOrElseExecuteFallbackAndWait("7000G/olddist",[1,1],2))
+                            Press(FindCoordsOrElseExecuteFallbackAndWait("7000G/olddist",[1,1],2))
                             stepMark = 0
                         if stepMark == 0:
                             Sleep(4)
