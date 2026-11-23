@@ -123,6 +123,7 @@ class RuntimeContext:
     _RESUMEAVAILABLE = False
     _LANGUAGE_CHECKS_LEFT = 3 # The game language is checked at most this many times per run (see EnsureGameLanguage).
     _RESTARTS_WITHOUT_PROGRESS = 0 # Game restarts since the bot last got anywhere (see restartGame).
+    _GO_CAPITAL_TRIED = False # The bot goes back to the capital at most once per run (see GoToCapitalSafely).
     _TITLE_TAP_TIME = 0 # When "Tap to Start" was last tapped, 0 while the title page is not showing.
     _TRAVEL = None # Screen position of the altar "Travel" button to press the next time the Harken menu shows up (see the "travel" target).
     _TRAVEL_DONE = False # Set by IdentifyState once the Travel button has been pressed, consumed by StateDungeon.
@@ -1338,6 +1339,55 @@ def Factory():
             # restartGame(skip_screenshot = False, force_restart_EMU = True)
 
         raise RestartSignal()
+    GO_CAPITAL_AFTER_RESTARTS = 2 # Game restarts in a row without progress before the bot goes back to the capital.
+    def GoToCapital():
+        """Brings the character to the capital town from whatever screen the game is on, one screen at a time:
+        title page, dungeon, Harken menu, outskirts list, another town (through the world map) or the world map itself."""
+        cities = ["City_RoyalCityLuknalia","City_fortress","City_DHI","City_portTownGrandLegion"]
+        for underscore in range(40):
+            if GlobalStopEvent.is_set():
+                raise StopRequested()
+            scn = ScreenShot()
+            if TryPressRetry(scn):
+                Sleep(5)
+                continue
+            if pos := CheckIf(scn, "Inn"):
+                # The capital lays its Inn label out at the top left; the fortress town has it lower, other towns elsewhere.
+                if pos[0] < 300 and pos[1] < 750:
+                    logger.info(_("已在王都."))
+                    return True
+                Press(CheckIf(scn, "intoWorldMap"))
+                Sleep(4)
+                continue
+            if CheckIf(scn, "worldmapflag"):
+                if not CheckIf(scn, cities[0]):
+                    SwipeWorldMapUntilVisible(cities[0], None, [550,1])
+                    scn = ScreenShot()
+                if pos := CheckIf(scn, cities[0]):
+                    Press(pos)
+                    Sleep(12)
+                    Press([450,800])
+                Sleep(2)
+                continue
+            for target in ["returntotown", "returntotown_DH", "returnText", "leaveDung", "blessing"]:
+                if pos := CheckIf(scn, target):
+                    Press(pos)
+                    break
+            else:
+                Press([1,1])
+            Sleep(4)
+        return False
+    def GoToCapitalSafely():
+        # A recovery that fails (e.g. templates missing for another game language) must not stop the farm.
+        try:
+            logger.info(_("连续多次重启仍无法继续, 先回王都再重来."))
+            runtimeContext.record_special_event(_("回王都"))
+            if not GoToCapital():
+                logger.info(_("没能回到王都, 照常继续."))
+        except (RestartSignal, StopRequested):
+            raise
+        except Exception as e:
+            logger.error(_("回王都出错, 已跳过: {a}".format(a=e)))
     class RestartSignal(Exception):
         pass
     def RestartableSequenceExecution(*operations):
@@ -1354,6 +1404,11 @@ def Factory():
                 if GlobalStopEvent.is_set():
                     raise StopRequested()
                 logger.info(_("任务进度重置中..."))
+                if (not runtimeContext._GO_CAPITAL_TRIED) and runtimeContext._RESTARTS_WITHOUT_PROGRESS >= GO_CAPITAL_AFTER_RESTARTS:
+                    # Matching keeps failing and the game keeps restarting: the character is probably somewhere the quest
+                    # does not expect. Checked once per run, never again once the laps are looping.
+                    runtimeContext._GO_CAPITAL_TRIED = True
+                    GoToCapitalSafely()
                 continue
     ##################################################################
     def ReloadStrategy():
