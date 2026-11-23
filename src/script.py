@@ -1793,6 +1793,20 @@ def Factory():
                 return False
         except FileNotFoundError:
             return False # No labels for this language, nothing to compare with.
+        # The labels were cut from the capital. Another town lays them out differently, so a miss alone does not
+        # mean the language is wrong: switch only when the labels of some other language are seen on this screen.
+        def labelsSeen(language):
+            scores = []
+            for label in ["Inn", "guild", "EdgeOfTown"]:
+                path = FindFileCaseInsensitive(ResourcePath(os.path.join(IMAGE_FOLDER, language)), label + ".png")
+                image = LoadImage(path) if path else None
+                if image is None:
+                    return 0
+                scores.append(_check(scn, image)[1])
+            return sorted(scores)[-2]
+        if max(labelsSeen(other) for other in ["en_US", "zh_CN", "zh_TW"] if other != LANGUAGE_GAME) < 0.85:
+            logger.debug(_("城镇标签在任何语言下都没有认出来(可能不是王都), 不切换游戏语言."))
+            return False
         optionPos = {"en_US": [305, 827], "zh_CN": [313, 893], "zh_TW": [313, 960]}.get(LANGUAGE_GAME)
         if optionPos is None:
             logger.error(_("不支持自动切换到游戏语言{a}.".format(a=LANGUAGE_GAME)))
