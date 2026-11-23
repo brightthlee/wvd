@@ -2430,13 +2430,12 @@ def Factory():
 
                     elif level in ("L1", "L2"):
                         FindCoordsOrElseExecuteFallbackAndWait(
-                            [entry[1],"dungFlag","GotoDung"],
+                            [entry[1],"dungFlag"],
                             entry[2] if len(entry) > 2 else [1, 1],
                             1,
                         )
                         Press(CheckIf(ScreenShot(), entry[1]))
                         Sleep(1)
-                        Press(CheckIf(ScreenShot(), "GotoDung"))
 
                 # 等待动画结束
                 Sleep(1)                
@@ -3494,7 +3493,7 @@ def Factory():
                     logger.info(_("第三步: 进入地下城."))
                     TeleportFromCityToWorldLocation("fordraig/labyrinthOfFordraig","input swipe 450 150 500 150")
                     Press(FindCoordsOrElseExecuteFallbackAndWait("fordraig/Entrance",["fordraig/labyrinthOfFordraig",[1,1]],1))
-                    FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fordraig/Entrance","GotoDung",[1,1]],1)
+                    FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fordraig/Entrance",[1,1]],1)
 
                     logger.info(_("第四步: 陷阱."))
                     RestartableSequenceExecution(
@@ -3564,7 +3563,7 @@ def Factory():
                     RestartableSequenceExecution(
                         lambda : Press(FindCoordsOrElseExecuteFallbackAndWait("TradeWaterway","EdgeOfTown",1)),
                         lambda : FindCoordsOrElseExecuteFallbackAndWait("7thDist",[1,1],1),
-                        lambda : FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["7thDist","GotoDung",[1,1]],1),
+                        lambda : FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["7thDist",[1,1]],1),
                     )
                     RestartableSequenceExecution(
                         lambda : StateDungeon([TargetInfo("position","左下",[559,599]),
