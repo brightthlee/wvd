@@ -2326,6 +2326,7 @@ def Factory():
             name, pos = DispatchWaitFor(["dispatch/Redispatch", "dispatch/RequestList"], 60)
             if name != "dispatch/Redispatch":
                 break # The request list means every report has been dealt with; None means something is off.
+            Sleep(3) # The report screen is still animating in when the button is first detected; a tap right away can be lost.
             Press(pos)
             sent += 1
             logger.info(_("重新派遣第{a}批.".format(a=sent)))
