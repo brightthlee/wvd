@@ -430,8 +430,21 @@ def FindFileCaseInsensitive(dir_path, filename):
     target = os.path.join(dir_path, filename)
     if os.path.isfile(target):
         return target
-    if not os.path.isdir(dir_path):
-        return None
+    # A template name can carry sub folders ("LBC/Request"); every part of it is matched without case, not only the file name.
+    current = dir_path
+    parts = [p for p in filename.replace("\\", "/").split("/") if p]
+    for index, part in enumerate(parts):
+        if not os.path.isdir(current):
+            return None
+        wanted = part.lower()
+        try:
+            match = next((entry for entry in os.listdir(current) if entry.lower() == wanted), None)
+        except OSError:
+            return None
+        if match is None:
+            return None
+        current = os.path.join(current, match)
+    return current if os.path.isfile(current) else None
     filename_lower = filename.lower()
     try:
         for entry in os.listdir(dir_path):
