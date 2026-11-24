@@ -4418,11 +4418,13 @@ def Factory():
                 bait_swaps = 0 # consecutive bait swaps without a cast in between
                 # Water layer (metres, None = leave the setting alone) and the swipes back from the right edge
                 # before a cast (2 = middle towards the right, 1 = right side of the lake) for each target.
-                fishing_depth, back_swipes = {
-                    "fishing-trout": (10, 2),
-                    "fishing-catfish": (15, 1),
-                }.get(setting.FARM_TARGET, (None, 2))
+                # The third value is the image of the bait to pick in the change-tackle window (None = keep the one in use).
+                fishing_depth, back_swipes, fishing_bait = {
+                    "fishing-trout": (10, 2, "fishing/baitworm"),
+                    "fishing-catfish": (15, 1, None),
+                }.get(setting.FARM_TARGET, (None, 2, None))
                 depth_set = False
+                bait_set = False
                 ################
                 fishinfo = {}
                 def CollectFishInfo(scn):
@@ -4479,6 +4481,19 @@ def Factory():
                         Sleep(0.6)
                     Sleep(1)
                     Press([450, 1508])
+                    Sleep(2)
+                def SelectFishingBait(template):
+                    # Open the change-tackle window (the bait icon at the bottom of the fishing screen), tap the wanted bait
+                    # and close the window. A bait that is already selected is covered by its label and is not found.
+                    Press([516, 1529])
+                    Sleep(2)
+                    pos = CheckIf(ScreenShot(), template)
+                    if pos:
+                        Press(pos)
+                        Sleep(1)
+                    else:
+                        logger.info("没有找到要换的鱼饵(可能已经选中).")
+                    Press([450, 1388])
                     Sleep(2)
                 def refillBait(): # 从钓鱼界面退出并回城并更换鱼饵.
                     Press([516, 1529])
@@ -4577,6 +4592,7 @@ def Factory():
                             lambda: goToFishing()
                             )
                         depth_set = False
+                        bait_set = False
                         continue
 
                     if CheckIf(scn, "accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]]):
@@ -4593,6 +4609,11 @@ def Factory():
                             logger.info(f"设置水层: {fishing_depth}m.")
                             SetFishingDepth(fishing_depth)
                             depth_set = True
+                            continue
+                        if fishing_bait and not bait_set:
+                            logger.info("选择鱼饵.")
+                            SelectFishingBait(fishing_bait)
+                            bait_set = True
                             continue
                         if CheckIf(scn,"fishing/nobait",[[530,1469,120,120]]):
                             def _baitScore(name):
