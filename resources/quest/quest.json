@@ -1159,6 +1159,22 @@
         "_TYPE":"quest",
         "_TIPS": "目前已支持回城拿鱼饵等功能.\n但请注意:\n只会拿去仓库中存在的鱼饵, 脚本不会购买鱼饵.\n目前只支持从主城和钓鱼界面启动. 其他界面无法使用.\n\nReturning to town to fetch bait is now supported.\nNote the following:\nOnly bait already in storage is used; the script will not buy bait.\nThis task can currently only be started from the main city or the fishing interface; other screens will not work."
     },
+    "fishing-trout":{
+        "questName":"钓鱼-寒鳟(水层10m)",
+        "questName_en_US": "Fishing - Cold Trout (layer 10m)",
+        "questCategory": "最新任务",
+        "questCategory_en_US": "WHATS NEW",
+        "_TYPE":"quest",
+        "_TIPS": "水层10m, 拋竿方向为画面中央偏右. 寒鳟需要特制鱼饵. 鱼饵用完后会回城并结束.\nWater layer 10m, cast from the middle towards the right. Cold trout needs the special bait. Returns to town and ends when the bait is used up."
+    },
+    "fishing-catfish":{
+        "questName":"钓鱼-深寒鲶鱼(水层15m)",
+        "questName_en_US": "Fishing - Catfish (layer 15m)",
+        "questCategory": "最新任务",
+        "questCategory_en_US": "WHATS NEW",
+        "_TYPE":"quest",
+        "_TIPS": "水层15m, 拋竿方向为湖的右侧. 鱼饵用完后会回城并结束.\nWater layer 15m, cast towards the right side of the lake. Returns to town and ends when the bait is used up."
+    },
     "test":
     {
         "questName":"测试任务",

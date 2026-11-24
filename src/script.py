@@ -4363,13 +4363,21 @@ def Factory():
                             summary_events=dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {}),
                         )
                         break
-            case "fishing":
+            case "fishing" | "fishing-trout" | "fishing-catfish":
                 start_time = time.time()
                 t = time.time()
                 total_time = 0
                 fish = 0
                 failed_fishing = 0
                 tick = 0
+                bait_swaps = 0 # consecutive bait swaps without a cast in between
+                # Water layer (metres, None = leave the setting alone) and the swipes back from the right edge
+                # before a cast (2 = middle towards the right, 1 = right side of the lake) for each target.
+                fishing_depth, back_swipes = {
+                    "fishing-trout": (10, 2),
+                    "fishing-catfish": (15, 1),
+                }.get(setting.FARM_TARGET, (None, 2))
+                depth_set = False
                 ################
                 fishinfo = {}
                 def CollectFishInfo(scn):
@@ -4411,6 +4419,22 @@ def Factory():
 
                     if parts:
                         return ", ".join(parts) + "."
+                def SetFishingDepth(meters):
+                    # Set the water layer in the fishing screen.
+                    # The layer picker opens from the depth icon at the bottom right. It lists 1m, 2m, ... and a
+                    # slow 53 px drag over 400 ms moves it by exactly one entry (a fast drag flings further).
+                    # Drag down until it stops at 1m, drag up (meters - 1) entries, then press the confirm button.
+                    Press([700, 1500])
+                    Sleep(2)
+                    for i in range(8):
+                        DeviceShell("input swipe 450 1260 450 1500 500")
+                        Sleep(1)
+                    for i in range(meters - 1):
+                        DeviceShell("input swipe 450 1420 450 1367 400")
+                        Sleep(0.6)
+                    Sleep(1)
+                    Press([450, 1508])
+                    Sleep(2)
                 def refillBait(): # 从钓鱼界面退出并回城并更换鱼饵.
                     Press([516, 1529])
                     Sleep(2)
@@ -4465,6 +4489,17 @@ def Factory():
                         Press([196, 1153])
                         Sleep(2)
                         FindCoordsOrElseExecuteFallbackAndWait("fishing/cast","fishing/closeChangeInfo",3)
+                def leaveFishingToTown():
+                    # Same exit sequence as refillBait: quit the fishing screen, walk to the dungeon exit and return.
+                    RestartableSequenceExecution(
+                        lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
+                        )
+                    RestartableSequenceExecution(
+                        lambda: StateDungeon([TargetInfo("position","右上",[818,928])])
+                        )
+                    if CheckIf(ScreenShot(),"intoWorldMap"):
+                        Press([50,1535])
+                    FindCoordsOrElseExecuteFallbackAndWait("Inn",["return",[1,1]],1)
                 def goToFishing():
                     quest._EOT = [
                         ["town", "EOT"],
@@ -4496,6 +4531,7 @@ def Factory():
                         RestartableSequenceExecution(
                             lambda: goToFishing()
                             )
+                        depth_set = False
                         continue
 
                     if CheckIf(scn, "accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]]):
@@ -4508,24 +4544,52 @@ def Factory():
                         continue
 
                     if CheckIf(scn, "fishing/cast"):
+                        if fishing_depth and not depth_set:
+                            logger.info(f"设置水层: {fishing_depth}m.")
+                            SetFishingDepth(fishing_depth)
+                            depth_set = True
+                            continue
                         if CheckIf(scn,"fishing/nobait",[[530,1469,120,120]]):
-                            nobait = CheckHow(scn,"fishing/nobait",[[530,1469,120,120]])
-                            sixbait = CheckHow(scn,"fishing/6bait",[[530,1469,120,120]])
-                            eightbait = CheckHow(scn,"fishing/8bait",[[530,1469,120,120]])
-                            ninebait = CheckHow(scn,"fishing/9bait",[[530,1469,120,120]])
+                            def _baitScore(name):
+                                # A language may ship only the "x0" template; a digit template it lacks scores 0.
+                                try:
+                                    return CheckHow(scn,f"fishing/{name}",[[530,1469,120,120]])
+                                except FileNotFoundError:
+                                    return 0
+                            nobait = _baitScore("nobait")
+                            sixbait = _baitScore("6bait")
+                            eightbait = _baitScore("8bait")
+                            ninebait = _baitScore("9bait")
                             if (nobait > eightbait) and (nobait > ninebait) and (nobait > sixbait):
                                 logger.info("没有鱼饵了...")
-                                RestartableSequenceExecution(
-                                    lambda: refillBait()
-                                    )
+                                if bait_swaps < 2:
+                                    # Another bait may still be held: open the tackle window (tap the bait icon at the
+                                    # bottom of the fishing screen), pick the first bait slot and close the window.
+                                    bait_swaps += 1
+                                    logger.info("尝试在更换钓具里换一种鱼饵.")
+                                    Press([516, 1529])
+                                    Sleep(2)
+                                    Press([175, 1135])
+                                    Sleep(1)
+                                    Press([450, 1388])
+                                    Sleep(2)
+                                else:
+                                    # Swapping did not help: every bait is used up. Go back to town and end fishing.
+                                    logger.info("所有鱼饵都用完了, 回城并结束钓鱼.")
+                                    RestartableSequenceExecution(
+                                        lambda: leaveFishingToTown()
+                                        )
+                                    break
                                 continue
 
                         for i in range(5):
                             DeviceShell(f"input swipe 50 1200 850 1200 100")
-                        for i in range(2):
+                        # Five swipes reach the right edge of the view; back_swipes picks the cast direction.
+                        for i in range(back_swipes):
                             DeviceShell(f"input swipe 850 1200 50 1200 100")
                         Sleep(1)
                         logger.info("下杆!")
+                        bait_swaps = 0
                         DeviceShell(f"input swipe 400 1200 450 1250 4000")
                         t = time.time()
                         Sleep(10)
