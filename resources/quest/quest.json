@@ -1,6 +1,7 @@
 {
 
     "Dist":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[宝箱]水路一号街",
         "questName_en_US": "[Chest] Waterway 1st",
@@ -18,6 +19,7 @@
     },
 
     "lounge":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[宝箱]水路船二lounge",
         "questName_en_US": "[Chest] Waterway Lounge",
@@ -37,6 +39,7 @@
     },
 
     "shiphold-find":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[妖精]水路船一(前导任务)",
         "questName_en_US": "[Faerie] Waterway Ship 1 (Lead)",
@@ -57,6 +60,7 @@
     },
 
     "shiphold-fairy":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[妖精]水路船一(后续任务)",
         "questName_en_US": "[Faerie] Waterway Ship 1 (After)",
@@ -78,6 +82,7 @@
     },
 
     "fortress-B1F":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]要塞一层",
         "questName_en_US": "[Chest] Fortress Zone 1",
@@ -95,6 +100,7 @@
     },
 
     "fortress-B8F_entrance":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[妖精]要塞八层门口(前导任务)",
         "questName_en_US": "[Faerie] Fortress Zone 8 (Lead)",
@@ -117,6 +123,7 @@
     },
 
     "fortress-B8F_trap":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[妖精]要塞八层陷阱(后续任务)",
         "questName_en_US": "[Faerie] Fortress Zone 8 Trap (After)",
@@ -140,6 +147,7 @@
     },
     	
     "fortress-10F":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[刷怪]要塞10层刷巨人",
         "questName_en_US": "[Farm] Fortress Zone 10",
@@ -159,6 +167,7 @@
 
 
     "DH-4f":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[刷怪]深雪R4",
         "questName_en_US": "[Farm] Snow R4",
@@ -179,6 +188,7 @@
     },
 
     "DH-4f-no_floor_check":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[刷怪]深雪R4 没有楼层检测但是可能会串楼层",
         "questName_en_US": "[Farm] Snow R4 No Floor Check But May Go Other Floors",
@@ -198,6 +208,7 @@
     },
 
     "DH-6f":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱+刷怪]深雪R6",
         "questName_en_US": "[Farm] Snow R6",
@@ -219,6 +230,7 @@
     },
 
     "DH-7f-right":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱+刷怪]深雪R7矿洞右",
         "questName_en_US": "[Farm] Snow R7 right part",
@@ -244,6 +256,7 @@
     },
 
     "DH-7f-auto":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱+刷怪]深雪R7自动箱",
         "questName_en_US": "[Farm] Snow R7 whole",
@@ -262,6 +275,7 @@
     },
 
     "DH-10f-test":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱+刷怪]深雪R10",
         "questName_en_US": "[Farm] Snow R10 autochest",
@@ -290,6 +304,7 @@
     },
 
     "DH-10f-JR":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[刷怪]深雪R10巨人",
         "questName_en_US": "[Farm] Snow R10 Giant",
@@ -310,6 +325,7 @@
     },
 
     "DH-Church-upper":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱]教会-自动宝箱上半",
         "questName_en_US": "[Chest] Snow Church upper",
@@ -330,6 +346,7 @@
     },
     
     "DH-Church-auto":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱]教会-全范围找箱",
         "questName_en_US": "[Chest] Snow Church whole",
@@ -349,6 +366,7 @@
     },
 
     "White-G-v2":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[刷怪]教会白巨人 byXX",
         "questName_en_US": "[Chest]Snow Church Giant[@XX] ",
@@ -369,6 +387,7 @@
 
     
     "FFXI-1F-elite":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[刷怪]FFXI 1F 精英",
         "questName_en_US": "[Elite] FFXI 1F Elite",
@@ -390,6 +409,7 @@
     },
     
     "FFXI-2F":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]FFXI 2F 自动宝箱",
         "questName_en_US": "[Chest] FFXI 2F Chest",
@@ -409,6 +429,7 @@
     },
 
     "FFXI-2F-elite":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[刷怪]FFXI 2F 精英",
         "questName_en_US": "[Elite] FFXI 2F Elite",
@@ -430,6 +451,7 @@
     },
 
     "FFXI-4f":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]FFXI 4F",
         "questName_en_US": "[Elite] FFXI 4F",
@@ -452,6 +474,7 @@
 
 
     "FFXI-5F-4Elite":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[恶名]FFXI 5F 最高难度 4精英",
         "questName_en_US": "[Elite] FFXI 5F 4Elite",
@@ -474,6 +497,7 @@
     },
 
     "FFXI-5F-2Elite-mid":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[恶名]FFXI 5F 高难度 中部2精英",
         "questName_en_US": "[Elite+Chest] FFXI 5F 2Elite Mid",
@@ -494,6 +518,7 @@
     },
 
     "FFXI-5F-2Elite-bottom":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[恶名]FFXI 5F 中等难度 底部2精英",
         "questName_en_US": "[Elite+Chest] FFXI 5F 2Elite Bottom",
@@ -514,6 +539,7 @@
     },
 
     "FFXI-5F-2Elite-left":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[恶名]FFXI 5F 中等难度 左侧2精英",
         "questName_en_US": "[Elite+Chest] FFXI 5F 2Elite Left",
@@ -536,6 +562,7 @@
     
 
     "FFXI-5F-Elite":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[恶名]FFXI 5F 低难度 单恶魔",
         "questName_en_US": "[Elite+Chest] FFXI 5F Single Elite",
@@ -555,6 +582,7 @@
     },
 
     "HSR-1F":{
+        "_START":"City_DHI",
         "_TYPE":"dungeon",
         "questName":"[宝箱]药师洞1f宝箱",
         "questName_en_US": "[Chest] Healers' Settlement 1F",
@@ -575,6 +603,7 @@
     },
 
     "IWO":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[宝箱]鬼洞1f 水路出发",
         "questName_en_US": "[Chest] Oni Island 1F",
@@ -595,6 +624,7 @@
         "_TIPS":"该任务从第二章水路出发.\nThis quest departs from Trade Waterway (Chapter 2)."
     },
     "IWO_2":{
+        "_START":"City_portTownGrandLegion",
         "_TYPE":"dungeon",
         "questName":"[宝箱]鬼洞2F 水路出发",
         "questName_en_US": "[Chest] Oni Island 2F",
@@ -615,6 +645,7 @@
         "_TIPS":"该任务从第二章水路出发.\nThis quest departs from Trade Waterway (Chapter 2)."
     },
     "malice-B3F":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[刷怪]怨嗟洞窟三层",
         "questName_en_US": "[Farm] Cave of Malice B3F",
@@ -632,6 +663,7 @@
         ]
     },
     "fordraig-B3F":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]弗德莱戈的迷宫三层",
         "questName_en_US": "[Chest] Fordraig B3F",
@@ -650,6 +682,7 @@
     },
 
     "SSC_chest":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]忍洞一层",
         "questName_en_US": "[Chest] Sand Shadow Cave 1F",
@@ -685,6 +718,7 @@
     },
 
     "NC_all":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "_NOROUTE_DONE":true,
         "_KEEP_PROGRESS":true,
@@ -733,6 +767,7 @@
     },
 
     "LBC":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]卢比肯宝箱",
         "questName_en_US": "[Chest] Le Bicken Cave",
@@ -751,6 +786,7 @@
     },
 
     "AWD":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]狼洞2f",
         "questName_en_US": "[Chest] Alabster Wolf Den 2f",
@@ -769,6 +805,7 @@
         ]
     },
     "AWD-noGorgon":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]狼洞1f",
         "questName_en_US": "[Chest] Alabster Wolf Den 1f",
@@ -790,6 +827,7 @@
 
 
     "GHB":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]百花之庭固定怪",
         "questCategory": "任务洞窟",
@@ -813,6 +851,7 @@
     },
 
     "COS_chest":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]离别洞窟",
         "questName_en_US": "[Chest] Separation whole",
@@ -835,6 +874,7 @@
     },
 
     "COS_chest_short":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[宝箱]离别洞窟(只刷2f)",
         "questName_en_US": "[Chest] Separation 2f",
@@ -852,6 +892,7 @@
     },
 
     "DOF": {
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]火洞(特/中/次)",
         "questName_en_US": "[Ore] Den of Fire",
@@ -871,6 +912,7 @@
     },
 
     "DOF_Plus": {
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]火洞plus-地图全开",
         "questName_en_US": "[Ore] Den of Fire whole map",
@@ -888,6 +930,7 @@
     },
 
     "DOW":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]风洞(特/上/中)",
         "questName_en_US": "[Ore] Den of Wind",
@@ -905,6 +948,7 @@
     },
 
     "DOW_Plus":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]风洞plus-地图全开",
         "questName_en_US": "[Ore] Den of Wind whole map",
@@ -922,6 +966,7 @@
     },
     
     "DOL":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]光洞(特/上/中)",
         "questName_en_US": "[Ore] Den of Light",
@@ -942,6 +987,7 @@
     },
 
     "DOL_PLUS":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]光洞plus-地图全开",
         "questName_en_US": "[Ore] Den of Light whole map",
@@ -960,6 +1006,7 @@
     },
 
     "DOS":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]水洞(银/特/上)",
         "questName_en_US": "[Ore] Den of Water",
@@ -980,6 +1027,7 @@
     },
 
     "DOE":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[矿石]土洞",
         "questName_en_US": "[Ore] Den of Earth",
@@ -998,6 +1046,7 @@
     },
 
     "LMG-GT":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[骨头]炉壶灵庙(王都出发)",
         "questName_en_US": "[Bone] Mausoleum Crucible",
@@ -1016,6 +1065,7 @@
         ]
     },
     "LMG-FT":{
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"dungeon",
         "questName":"[骨头]战士灵庙",
         "questName_en_US": "[Bone] Mausoleum Fighter",
@@ -1039,6 +1089,7 @@
         "questName_en_US": "[Quest] Steel Trial",
         "questCategory": "月常",
         "questCategory_en_US": "Monthly Requests",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest",
         "_TIPS":"请打上两个标记: 一个标记最终boss, 一个标记左路的物理路线."
     },
@@ -1048,6 +1099,7 @@
         "questName_en_US": "[Gold] 7000G",
         "questCategory": "其他",
         "questCategory_en_US": "Other",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1057,6 +1109,7 @@
         "questCategory": "其他",
         "questCategory_en_US": "Other",
         "_TIPS":"启动脚本时, 如果位于副本内, 会自动退出副本. 然后该脚本会尝试重置并进入离别大恶魔所在房间后停止.\n固定跳跃到第四章结尾.\n\nWhen the script starts, if you are inside the dungeon it will leave automatically. The script then tries to reset and enter the room of the Separation Demon, then stops.\nIt always time-leaps to the end of Chapter 4.",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1065,6 +1118,7 @@
         "questName_en_US": "[Equip.] Dark Light",
         "questCategory": "其他",
         "questCategory_en_US": "Other",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1073,6 +1127,7 @@
         "questName_en_US": "[Quest] LBC 3 Gorgons",
         "questCategory": "任务洞窟",
         "questCategory_en_US": "Request Caves",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1081,6 +1136,7 @@
         "questName_en_US": "[Quest] SSC golden chest",
         "questCategory": "任务洞窟",
         "questCategory_en_US": "Request Caves",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest",
         "_RTT_ALWAYS": true,
         "_RTT": ["City_RoyalCityLuknalia", "input swipe 556 1383 856 971"]
@@ -1091,6 +1147,7 @@
         "questName_en_US": "[Bounty] Scorps.",
         "questCategory": "月常",
         "questCategory_en_US": "Monthly Requests",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest",
         "_TIPS":"请在蝎女处打上标记."
     },
@@ -1099,6 +1156,7 @@
         "questName_en_US": "[Bounty] Those Who Imperil Honor",
         "questCategory": "月常",
         "questCategory_en_US": "Monthly Requests",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest",
         "_TIPS":"请在目标位置处打上标记.\n推荐4个法师+一个单体的阵容.\n小怪大约3000hp, 死灵法师大约5000hp."
     },
@@ -1108,6 +1166,7 @@
         "questName_en_US": "[Draught & Elixir] Floral Honey",
         "questCategory": "其他",
         "questCategory_en_US": "Other",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1116,6 +1175,7 @@
         "questName_en_US": "[Farm] Fortress Zone 7 Giant",
         "questCategory": "主线前三章",
         "questCategory_en_US": "Chapter 1,2 and 3",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
     
@@ -1124,6 +1184,7 @@
         "questName_en_US": "[Draught & Elixir]  Just Sleep",
         "questCategory": "其他",
         "questCategory_en_US": "Other",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
 
@@ -1132,6 +1193,7 @@
         "questName_en_US": "[Chest] FFXI Org",
         "questCategory": "矿石",
         "questCategory_en_US": "Ore",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest",
         "_EOT":
         [
@@ -1149,6 +1211,7 @@
         "questName_en_US": "[bondmate] Sandman",
         "questCategory": "主线前三章",
         "questCategory_en_US": "Chapter 1,2 and 3",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     },
     "fishing":{
@@ -1156,6 +1219,7 @@
         "questName_en_US": "Fishing(test) - close",
         "questCategory": "最新任务",
         "questCategory_en_US": "WHATS NEW",
+        "_START":"City_DHI",
         "_TYPE":"quest",
         "_TIPS": "目前已支持回城拿鱼饵等功能.\n但请注意:\n只会拿去仓库中存在的鱼饵, 脚本不会购买鱼饵.\n目前只支持从主城和钓鱼界面启动. 其他界面无法使用.\n\nReturning to town to fetch bait is now supported.\nNote the following:\nOnly bait already in storage is used; the script will not buy bait.\nThis task can currently only be started from the main city or the fishing interface; other screens will not work."
     },
@@ -1164,6 +1228,7 @@
         "questName_en_US": "Fishing - Cold Trout (layer 10m)",
         "questCategory": "最新任务",
         "questCategory_en_US": "WHATS NEW",
+        "_START":"City_DHI",
         "_TYPE":"quest",
         "_TIPS": "水层10m, 拋竿方向为画面中央偏右. 寒鳟需要特制鱼饵. 鱼饵用完后会回城并结束.\nWater layer 10m, cast from the middle towards the right. Cold trout needs the special bait. Returns to town and ends when the bait is used up."
     },
@@ -1172,6 +1237,7 @@
         "questName_en_US": "Fishing - Catfish (layer 15m)",
         "questCategory": "最新任务",
         "questCategory_en_US": "WHATS NEW",
+        "_START":"City_DHI",
         "_TYPE":"quest",
         "_TIPS": "水层15m, 拋竿方向为湖的右侧. 鱼饵用完后会回城并结束.\nWater layer 15m, cast towards the right side of the lake. Returns to town and ends when the bait is used up."
     },
@@ -1181,6 +1247,7 @@
         "questName_en_US": "Test Quest",
         "questCategory": "其他",
         "questCategory_en_US": "Other",
+        "_START":"City_RoyalCityLuknalia",
         "_TYPE":"quest"
     }
 }

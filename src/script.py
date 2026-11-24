@@ -154,6 +154,7 @@ class FarmQuest:
     _SPECIALJUNK_CALLBACK = None
     _TYPE = None
     _RTT = None # Return To Town, 回程时执行的流程
+    _START = None # The city the quest starts from (a City_* world-map template); every quest sets it.
     _TIPS = None
     _KEEP_PROGRESS = False # Keep the remaining targets when the game is restarted inside the dungeon, instead of starting the target list over (for long multi-floor quests).
     _NOROUTE_DONE = False # When a position target is clicked and the game reports "route cannot be found", treat that target as done (for cells that cannot be stood on, such as teleporters).
@@ -1340,9 +1341,10 @@ def Factory():
 
         raise RestartSignal()
     GO_CAPITAL_AFTER_RESTARTS = 2 # Game restarts in a row without progress before the bot goes back to the capital.
-    def GoToCapital():
+    def GoToCapital(any_town=False):
         """Brings the character to the capital town from whatever screen the game is on, one screen at a time:
-        title page, dungeon, Harken menu, outskirts list, another town (through the world map) or the world map itself."""
+        title page, dungeon, Harken menu, outskirts list, another town (through the world map) or the world map itself.
+        With any_town=True it stops at the first town screen instead of travelling on to the capital."""
         cities = ["City_RoyalCityLuknalia","City_fortress","City_DHI","City_portTownGrandLegion"]
         for underscore in range(40):
             if GlobalStopEvent.is_set():
@@ -1351,7 +1353,39 @@ def Factory():
             if TryPressRetry(scn):
                 Sleep(5)
                 continue
+            if StateCombatCheck(scn):
+                # A fight is on: play it out with the normal combat step (it handles one round per call).
+                logger.info(_("战斗中, 先打完这场战斗."))
+                for underscore in range(200):
+                    if GlobalStopEvent.is_set():
+                        raise StopRequested()
+                    StateCombat()
+                    if not StateCombatCheck(ScreenShot()):
+                        break
+                continue
+            if CheckIf(scn, "chestFlag") or CheckIf(scn, "whowillopenit"):
+                StateChest()
+                continue
+            if Press(CheckIf(scn, "RiseAgain")):
+                RiseAgainReset(reason = "combat")
+                continue
+            if pos := CheckIf(scn, "openworldmap"):
+                # Just left a cave: the quest's own return-to-town flow (_RTT) knows the way, else open the world map.
+                if quest._RTT:
+                    TeleportFromDungeonToCity(*quest._RTT)
+                else:
+                    Press(pos)
+                    Sleep(3)
+                continue
+            if CheckIf(scn, "dungFlag"):
+                # In a dungeon: the icon at the top right walks to the Harken, or to the entrance of the floor above, which
+                # is the best way out. Wait for the walk to end; at the Harken the buttons below take over.
+                Press([838, 285])
+                StateMoving_CheckStop("exit")
+                continue
             if pos := CheckIf(scn, "Inn"):
+                if any_town:
+                    return True
                 # The capital lays its Inn label out at the top left; the fortress town has it lower, other towns elsewhere.
                 if pos[0] < 300 and pos[1] < 750:
                     logger.info(_("已在王都."))
@@ -1377,6 +1411,17 @@ def Factory():
                 Press([1,1])
             Sleep(4)
         return False
+    def EnsureStartScreen():
+        """Runs once before any task: get to a town (from whatever screen the game is on), then to the quest's start city."""
+        try:
+            GoToCapital(any_town=True)
+            if quest._START and CheckIf(ScreenShot(), "Inn"):
+                logger.info(_("前往任务的出发城市: {a}.".format(a=quest._START)))
+                TeleportFromCityToWorldLocation(quest._START, "input swipe 450 150 500 150")
+        except (RestartSignal, StopRequested):
+            raise
+        except Exception as e:
+            logger.error(_("检查起始画面出错, 已跳过: {a}".format(a=e)))
     def GoToCapitalSafely():
         # A recovery that fails (e.g. templates missing for another game language) must not stop the farm.
         try:
@@ -4678,6 +4723,7 @@ def Factory():
             quest = LoadQuest(setting.FARM_TARGET)
             if quest:
                 runtimeContext._LAPTIME = time.time()
+                EnsureStartScreen()
 
                 if quest._TYPE =="dungeon":
                     DungeonFarm()
