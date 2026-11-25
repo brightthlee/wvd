@@ -2266,12 +2266,17 @@ def Factory():
         """进出站位编辑模式. 调用前面板必须已经展开(地下城默认展开, 王城先调用OpenPartyPanel())."""
         Press(PARTY_REORDER_TOGGLE)
         Sleep(1.5)
-    # 每个站位的"名字条"区域(卡片里角色名字所在的那一小条), 用作该站位此刻"是谁"的指纹图.
-    # 不用OCR读名字文字, 直接截图比对即可, 跟项目里其它地方做图像识别的方式一致.
+    # The "name strip" of every slot (the thin strip of a card that holds the character name) is what tells who stands
+    # there. No OCR: the white name text is cut out of the strip and compared as an image, like everywhere else here.
     PARTY_SLOT_NAME_ROI = {
         "左上": (20, 1277, 260, 25), "中上": (320, 1277, 260, 25), "右上": (620, 1277, 260, 25),
         "左下": (20, 1457, 260, 25), "中下": (320, 1457, 260, 25), "右下": (620, 1457, 260, 25),
     }
+    PARTY_NAME_TEXT_MIN_BRIGHTNESS = 200 # The name is white; the translucent card and the scene behind it are darker.
+    def PartyNameMask(strip):
+        """Keep only the white name text of a name strip, so the scene behind the translucent card does not matter."""
+        gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY)
+        return (gray > PARTY_NAME_TEXT_MIN_BRIGHTNESS).astype(np.uint8) * 255
     def SwapPartySlots(slot_a, slot_b, max_attempts=4):
         """交换两个站位上的角色, 自带进出编辑模式+失败重试(实测拖动偶尔不生效,
         单次操作不可靠, 必须验证真的变了才能算数).
@@ -2293,10 +2298,11 @@ def Factory():
         logger.error(_("站位交换{a}<->{b}重试{c}次后仍未生效.").format(a=slot_a, b=slot_b, c=max_attempts))
         return False
     def CapturePartySlotFingerprints():
-        """截取队伍面板当前六个站位的名字区域, 作为"此刻谁站在这里"的指纹图.
-        面板必须已经展开(可见HP/MP/SP卡片网格), 不需要进入编辑模式."""
+        """Cut the white name text out of the name strip of each of the six party cards, as a fingerprint of who stands
+        in that slot. Only the name strip (PARTY_SLOT_NAME_ROI) is used; HP/MP/SP are never read.
+        The party panel must already be expanded (the six cards visible); edit mode is not needed."""
         scn = ScreenShot()
-        return {slot: scn[y:y+h, x:x+w].copy() for slot, (x, y, w, h) in PARTY_SLOT_NAME_ROI.items()}
+        return {slot: PartyNameMask(scn[y:y+h, x:x+w]) for slot, (x, y, w, h) in PARTY_SLOT_NAME_ROI.items()}
     def RecordInitialPartyPositions():
         """任务开始时记录一次初始站位基准, 存进runtimeContext._PARTY_POSITION_BASELINE,
         之后战斗/开箱后用RestorePartyPositions()比对复原. 如果当前不在王城, 先想办法回城
@@ -2310,22 +2316,29 @@ def Factory():
         runtimeContext._PARTY_POSITION_BASELINE = baseline
         logger.info(_("已记录初始队伍站位."))
         return baseline
-    def RestorePartyPositions(baseline_fingerprints):
-        """检查当前站位是否与baseline_fingerprints(由CapturePartySlotFingerprints()记录的
+    def RestorePartyPositions():
+        """检查当前站位是否与runtimeContext._PARTY_POSITION_BASELINE(由RecordInitialPartyPositions()记录的
         "正确站位"快照)一致, 不一致就自动交换复原. 返回是否做了复原.
+        没有记录基准站位(面板没有勾选此选项, 或还没记录)时什么都不做.
         只能在面板已展开的画面调用(地下城默认展开; 王城需要先OpenPartyPanel())."""
+        if runtimeContext._PARTY_POSITION_BASELINE is None:
+            return False
         scn = ScreenShot()
         # current_slot -> (该站位此刻的人在baseline里原本站哪, 匹配度)
         current_to_baseline = {}
         for cur_slot, (x, y, w, h) in PARTY_SLOT_NAME_ROI.items():
-            crop = scn[y:y+h, x:x+w]
+            crop = PartyNameMask(scn[y:y+h, x:x+w])
             best_slot, best_val = None, -1
-            for base_slot, fingerprint in baseline_fingerprints.items():
+            for base_slot, fingerprint in runtimeContext._PARTY_POSITION_BASELINE.items():
                 val = cv2.matchTemplate(crop, fingerprint, cv2.TM_CCOEFF_NORMED).max()
                 if val > best_val:
                     best_slot, best_val = base_slot, val
             current_to_baseline[cur_slot] = (best_slot, best_val)
 
+        # Every character must be found exactly once; otherwise the cards are not (all) on screen and nothing is done.
+        if {base for base, val in current_to_baseline.values()} != set(PARTY_SLOT_NAME_ROI):
+            logger.info(_("队伍卡片无法确认, 本次不复原站位."))
+            return False
         if all(base == cur for cur, (base, val) in current_to_baseline.items()):
             return False
 
@@ -3074,7 +3087,6 @@ def Factory():
                             runtimeContext._TIME_COMBAT_TOTAL = runtimeContext._TIME_COMBAT_TOTAL + spend_on_combat
                             runtimeContext._TIME_CHEST_TOTAL = runtimeContext._TIME_CHEST_TOTAL + spend_on_chest
                     ########### RECOVER
-                    _hadChestOrCombatEvent = pendingChestEvent or pendingCombatEvent
                     if pendingChestEvent:
                         logger.info(_("处理已完成的宝箱事件."))
                         runtimeContext._COUNTERCHEST+=1
@@ -3097,10 +3109,6 @@ def Factory():
                             shouldRecover = True
                         else:
                             logger.info(_("由于面板配置, 跳过了战后恢复."))
-                    # 战斗/开箱有机会把队伍站位打乱, 有记录基准站位且面板勾选了此选项, 每次事件后都检查并复原.
-                    if (_hadChestOrCombatEvent and setting.ACTIVE_PARTY_POSITION_RESTORE
-                            and runtimeContext._PARTY_POSITION_BASELINE is not None):
-                        RestorePartyPositions(runtimeContext._PARTY_POSITION_BASELINE)
                     if setting.RECOVER_WHEN_BEGINNING and runtimeContext.NEED_RECOVER_WHEN_BEGINNING:
                         shouldRecover = True
                         runtimeContext.NEED_RECOVER_WHEN_BEGINNING = False
@@ -3146,6 +3154,8 @@ def Factory():
                                     for underscore in range(10):
                                         Sleep(1.5)
                                         if CheckIf(ScreenShot(),"dungFlag",[[833-50, 287-50,100,100]]):
+                                            # The party cards are on screen: put back the positions a fight or a chest shuffled.
+                                            RestorePartyPositions()
                                             break
                                         PressReturn()
                                     shouldRecover = False
@@ -3957,9 +3967,6 @@ def Factory():
                         lambda: StateInn()
                     )
             case "Scorpionesses":
-                if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
-                    RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
-
                 quest._EOT = [
                     ["town","EOT"],
                     ["L1","beginningAbyss"],
@@ -4664,6 +4671,9 @@ def Factory():
             if quest:
                 runtimeContext._LAPTIME = time.time()
                 EnsureStartScreen()
+                # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
+                if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
+                    RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
 
                 if quest._TYPE =="dungeon":
                     DungeonFarm()
