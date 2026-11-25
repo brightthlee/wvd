@@ -93,45 +93,6 @@ msgstr "Unavailable"
 msgid "全自动战斗"
 msgstr "Full Auto"
 
-#: D:/Desktop/andsimscripts/src/gui.py:190
-msgid "➕新增角色"
-msgstr "➕Add Char."
-
-#: D:/Desktop/andsimscripts/src/gui.py:193
-msgid "🗑删除此组"
-msgstr "🗑Delete Group"
-
-#: D:/Desktop/andsimscripts/src/gui.py:196
-msgid "✎重命名"
-msgstr "✎Rename"
-
-#: D:/Desktop/andsimscripts/src/gui.py:206
-msgid "该策略需要在进入地下城时进行重置."
-msgstr ""
-"This strategy needs to be reset \n"
-" when entering the dungeon."
-
-#: D:/Desktop/andsimscripts/src/gui.py:215
-msgid ""
-"[高级]该策略需要在战斗开始前进行重置.\n"
-"确保你了解\"重复上一次\"功能, 否则请勿开启."
-msgstr ""
-"[Advanced] This strategy needs to be reset \n"
-" before combat starts.\n"
-"Make sure you know \"Repeat Last Action\"; \n"
-" otherwise, do not enable it."
-
-#: D:/Desktop/andsimscripts/src/gui.py:224
-msgid "[高级]该策略释放任一即视为完成."
-msgstr ""
-"[Advanced] This strategy is considered complete \n"
-" once any skill is cast."
-
-#: D:/Desktop/andsimscripts/src/gui.py:279
-#: D:/Desktop/andsimscripts/src/gui.py:417
-msgid "低生命值"
-msgstr "Low HP"
-
 #: D:/Desktop/andsimscripts/src/gui.py:280
 msgid "重复"
 msgstr "Repeat"
@@ -166,18 +127,9 @@ msgstr "Double tap"
 msgid "等级"
 msgstr "Level"
 
-#: D:/Desktop/andsimscripts/src/gui.py:375
-msgid "[默认]"
-msgstr "[Default]"
-
 #: D:/Desktop/andsimscripts/src/gui.py:379
 msgid "取消"
 msgstr "Cancel"
-
-#: D:/Desktop/andsimscripts/src/gui.py:486
-#, python-format
-msgid "WvDAS 巫术daphne自动刷怪 v%s @德德Dellyla(B站)"
-msgstr "WvDAS v%s @Dellyla (Bilibili)"
 
 #: D:/Desktop/andsimscripts/src/gui.py:487
 #, python-format
@@ -199,25 +151,9 @@ msgstr "Current Version: %s"
 msgid "模拟器"
 msgstr "EMULATOR"
 
-#: D:/Desktop/andsimscripts/src/gui.py:666
-msgid "选择可执行文件"
-msgstr "Select Executable File"
-
 #: D:/Desktop/andsimscripts/src/gui.py:685
 msgid "修改"
 msgstr "Edit"
-
-#: D:/Desktop/andsimscripts/src/gui.py:691
-msgid "已设置模拟器"
-msgstr "Emulator set. "
-
-#: D:/Desktop/andsimscripts/src/gui.py:693
-msgid "未设置模拟器"
-msgstr "Emulator not set. "
-
-#: D:/Desktop/andsimscripts/src/gui.py:702
-msgid "ADB地址:"
-msgstr "ADB Address:"
 
 #: D:/Desktop/andsimscripts/src/gui.py:733
 #: D:/Desktop/andsimscripts/src/gui.py:743
@@ -229,14 +165,6 @@ msgstr "ADB Address:"
 msgid "保存"
 msgstr "Save"
 
-#: D:/Desktop/andsimscripts/src/gui.py:738
-msgid "模拟器编号:"
-msgstr "Emulator Index:"
-
-#: D:/Desktop/andsimscripts/src/gui.py:751
-msgid "本脚本的语言:"
-msgstr "Script Language:"
-
 #: D:/Desktop/andsimscripts/src/gui.py:765
 #: D:/Desktop/andsimscripts/src/gui.py:793
 msgid "提示"
@@ -247,10 +175,6 @@ msgid "GUI语言设置已保存，请重启脚本后生效。"
 msgstr ""
 "GUI language settings have been saved. Please restart the script for the "
 "changes to take effect."
-
-#: D:/Desktop/andsimscripts/src/gui.py:778
-msgid "游戏内的语言:"
-msgstr "In-Game Language:"
 
 #: D:/Desktop/andsimscripts/src/gui.py:793
 msgid ""
@@ -264,10 +188,6 @@ msgstr ""
 msgid "目标"
 msgstr "Target"
 
-#: D:/Desktop/andsimscripts/src/gui.py:816
-msgid "任务类别:"
-msgstr "Task Category:"
-
 #: D:/Desktop/andsimscripts/src/gui.py:849
 #: D:/Desktop/andsimscripts/src/gui.py:952
 #: D:/Desktop/andsimscripts/src/gui.py:953
@@ -279,14 +199,6 @@ msgstr "Random"
 msgid "删除任务定制的配置文件, 任务为 %s."
 msgstr "Deleted task-specific configuration file for task: %s."
 
-#: D:/Desktop/andsimscripts/src/gui.py:898
-msgid "任务目标:"
-msgstr "Task Target:"
-
-#: D:/Desktop/andsimscripts/src/gui.py:927
-msgid "用任务定制的配置文件覆盖默认配置."
-msgstr "Override with task-specific config."
-
 #: D:/Desktop/andsimscripts/src/gui.py:934
 msgid "清除"
 msgstr "Clear"
@@ -294,10 +206,6 @@ msgstr "Clear"
 #: D:/Desktop/andsimscripts/src/gui.py:940
 msgid "探索"
 msgstr "Explore"
-
-#: D:/Desktop/andsimscripts/src/gui.py:950
-msgid "开箱人选:"
-msgstr "Chest Opener:"
 
 #: D:/Desktop/andsimscripts/src/gui.py:952
 msgid "左上"
@@ -327,48 +235,14 @@ msgstr "Bottom-Right"
 msgid "快速开箱"
 msgstr "Quick Open"
 
-#: D:/Desktop/andsimscripts/src/gui.py:973
-msgid "在战斗结束后进行恢复."
-msgstr "Recover after combat ends."
-
-#: D:/Desktop/andsimscripts/src/gui.py:979
-msgid "在开箱后进行恢复."
-msgstr "Recover after opening chests."
-
-#: D:/Desktop/andsimscripts/src/gui.py:987
-msgid "在进入地下城时进行恢复."
-msgstr "Recover upon entering the dungeon."
-
 #: D:/Desktop/andsimscripts/src/gui.py:997
 msgid "启用旅店休息"
 msgstr "Enable Inn Rest."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1000
-msgid " | 完成"
-msgstr "| Rest every"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1004
-msgid "次后休息."
-msgstr "runs."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1012
-msgid "善恶:"
-msgstr "Personality:"
 
 #: D:/Desktop/andsimscripts/src/gui.py:1015
 #: D:/Desktop/andsimscripts/src/gui.py:1017
 msgid "维持现状"
 msgstr "Maintain"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1015
-#: D:/Desktop/andsimscripts/src/gui.py:1018
-msgid "恶→中立,中立→善"
-msgstr "E->N, N->G"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1015
-#: D:/Desktop/andsimscripts/src/gui.py:1019
-msgid "善→中立,中立→恶"
-msgstr "G->N, N->E"
 
 #: D:/Desktop/andsimscripts/src/gui.py:1034
 msgid "还需"
@@ -378,21 +252,9 @@ msgstr "Need"
 msgid "点"
 msgstr " more"
 
-#: D:/Desktop/andsimscripts/src/gui.py:1045
-msgid ""
-"每6个小时重新召集酒馆第一个队伍\n"
-"以便清理背包和调整站位"
-msgstr ""
-"Reassemble the first tavern party every 6 hours\n"
-"to clean up the inventory and adjust formation."
-
 #: D:/Desktop/andsimscripts/src/gui.py:1054
 msgid "战斗"
 msgstr "Combat"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1059
-msgid "请先选择任务目标"
-msgstr "Please select a task target first."
 
 #: D:/Desktop/andsimscripts/src/gui.py:1072
 #: D:/Desktop/andsimscripts/src/gui.py:1073
@@ -422,32 +284,13 @@ msgstr "Enable Task-Specific Config"
 msgid "自定义任务点策略需要使用任务专用的配置文件。是否立即启用任务专用配置？"
 msgstr "Custom task point strategy requires task-specific config. Enable now?"
 
-#: D:/Desktop/andsimscripts/src/gui.py:1147
-msgid "不可用的任务名."
-msgstr "Invalid task name."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1185
-msgid "当前保存的战斗策略无效, 使用默认策略\"全自动战斗\"."
-msgstr "Current strategy is invalid. Using default strategy \"Full Auto\"."
-
 #: D:/Desktop/andsimscripts/src/gui.py:1186
 msgid "全自动战斗."
 msgstr "Full Auto."
 
-#: D:/Desktop/andsimscripts/src/gui.py:1237
-#, python-format
-msgid "已刷新任务点界面，任务点数量: %s"
-msgstr "Refreshed task point UI. Number of task points: %s"
-
 #: D:/Desktop/andsimscripts/src/gui.py:1290
 msgid "战斗方案"
 msgstr "Combat plans"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1295
-msgid "战斗方案会在每次重启游戏, 以及任意角色死亡后重置."
-msgstr ""
-"Strategy will always reload when someone dies \n"
-" or game restarts."
 
 #: D:/Desktop/andsimscripts/src/gui.py:1332
 msgid "错误"
@@ -464,45 +307,13 @@ msgstr "Name '%s' already exists. Please use a different name."
 msgid "策略配置 %s"
 msgstr "Plan %s"
 
-#: D:/Desktop/andsimscripts/src/gui.py:1389
-msgid "➕ 添加新技能配置"
-msgstr "➕ Add New Plan"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1408
-msgid "日常/周常"
-msgstr "Daily/Monthly"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1444
-msgid "点此领取50钻(旧)"
-msgstr "Click Here For 50 Gems(Old)"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1454
-msgid "点此领取50钻(新)"
-msgstr "Click Here For 50 Gems(New)"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1496
-msgid "灵庙已刷新! 点此自动切换"
-msgstr "Mausoleum is refreshed! Click Here to Switch."
-
 #: D:/Desktop/andsimscripts/src/gui.py:1509
 msgid "高级"
 msgstr "Advanced"
 
-#: D:/Desktop/andsimscripts/src/gui.py:1522
-msgid "没有火的时候自动找王女要钱"
-msgstr "Beg money from Princess if no Flames."
-
 #: D:/Desktop/andsimscripts/src/gui.py:1535
 msgid "住豪华房"
 msgstr "Stay in Royal Suite."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1548
-msgid "跳跃到第三章结局\"凯旋\""
-msgstr "Time leap to Ch.3 ending if possible."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1561
-msgid "跳跃到第四章结局\"美丽矿石的真相\""
-msgstr "Time leap to Ch.4 ending if possible."
 
 #: D:/Desktop/andsimscripts/src/gui.py:1574
 msgid "尝试调整因果"
@@ -512,24 +323,6 @@ msgstr "Attempt to adjust CSC."
 msgid "重启后尝试绕过空气墙"
 msgstr "Try bypass invisiable walls after restart."
 
-#: D:/Desktop/andsimscripts/src/gui.py:1598
-#, python-brace-format
-msgid "尝试次数不能低于{a}次."
-msgstr "Retry limit cannot be less than {a}."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1613
-msgid "次定位失败后重启游戏."
-msgstr " positioning failures restart game."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1628
-msgid "次重启游戏后重启模拟器."
-msgstr " game restarts restart emulator."
-
-#: D:/Desktop/andsimscripts/src/gui.py:1664
-#: D:/Desktop/andsimscripts/src/gui.py:1795
-msgid "脚本, 启动!"
-msgstr "WvDAS, Start!"
-
 #: D:/Desktop/andsimscripts/src/gui.py:1680
 msgid "发现新版本:"
 msgstr "New Version Available:"
@@ -537,10 +330,6 @@ msgstr "New Version Available:"
 #: D:/Desktop/andsimscripts/src/gui.py:1688
 msgid "自动下载"
 msgstr "Auto Download"
-
-#: D:/Desktop/andsimscripts/src/gui.py:1703
-msgid "手动下载最新版"
-msgstr "Download Manually"
 
 #: D:/Desktop/andsimscripts/src/gui.py:1794
 msgid "已停止."
@@ -696,10 +485,6 @@ msgstr "Checking adb service..."
 #: D:/Desktop/andsimscripts/src/script.py:426
 msgid "尝试连接到adb..."
 msgstr "Attempting to connect to adb..."
-
-#: D:/Desktop/andsimscripts/src/script.py:431
-msgid "成功连接到模拟器!"
-msgstr "Successfully connected to emulator!"
 
 #: D:/Desktop/andsimscripts/src/script.py:436
 #, python-brace-format
@@ -967,10 +752,6 @@ msgstr "Starting download..."
 msgid "发现并点击了\"重试\". 你遇到了网络波动."
 msgstr "Found and clicked \"Retry\". You encountered network instability."
 
-#: D:/Desktop/andsimscripts/src/script.py:908
-msgid "👆向上滑动查看重要信息👆\n"
-msgstr "👆Swipe up for important info👆\n"
-
 #: D:/Desktop/andsimscripts/src/script.py:962
 #, python-brace-format
 msgid "错误: 非法的目标{a}."
@@ -1063,10 +844,6 @@ msgstr "Starting time leap, target: {a}"
 msgid "快快请起."
 msgstr "Please rise quickly."
 
-#: D:/Desktop/andsimscripts/src/script.py:1289
-msgid "面具死了, 但是再起."
-msgstr "Masked One died, but revived."
-
 #: D:/Desktop/andsimscripts/src/script.py:1301
 #, python-brace-format
 msgid "状态检查中...(第{a}次)"
@@ -1075,10 +852,6 @@ msgstr "Checking status... (Attempt {a})"
 #: D:/Desktop/andsimscripts/src/script.py:1310
 msgid "确认, 下载, 确认."
 msgstr "Confirm, download, confirm."
-
-#: D:/Desktop/andsimscripts/src/script.py:1329
-msgid "尝试复活队友..."
-msgstr "Attempting to revive ally..."
 
 #: D:/Desktop/andsimscripts/src/script.py:1353
 #: D:/Desktop/andsimscripts/src/script.py:1374
@@ -1089,37 +862,9 @@ msgstr "Conditions for returning to town not met, skipping."
 msgid "看起来遇到了一些不太寻常的情况..."
 msgstr "It seems we've encountered something unusual..."
 
-#: D:/Desktop/andsimscripts/src/script.py:1414
-msgid "看起来你没有选择找王女要钱. 那么就等两个小时吧."
-msgstr ""
-"Looks like you didn't choose to beg the princess. Waiting two hours then."
-
-#: D:/Desktop/andsimscripts/src/script.py:1432
-#, python-brace-format
-msgid "即将进行善恶值调整. 剩余次数:{a}"
-msgstr "About to adjust alignment. Attempts left: {a}"
-
-#: D:/Desktop/andsimscripts/src/script.py:1433
-#, python-brace-format
-msgid "新的善恶:{a}"
-msgstr "New alignment: {a}"
-
-#: D:/Desktop/andsimscripts/src/script.py:1442
-msgid "购买了骨头."
-msgstr "Purchased Bones."
-
-#: D:/Desktop/andsimscripts/src/script.py:1444
-msgid "购买了尸油."
-msgstr "Purchased Corpse Oil."
-
 #: D:/Desktop/andsimscripts/src/script.py:1455
 msgid "死了好几个, 惨哦"
 msgstr "Several died, that's rough."
-
-#: D:/Desktop/andsimscripts/src/script.py:1461
-msgid "网络故障警报! 网络故障警报! 返回标题, 重复, 返回标题!"
-msgstr ""
-"Network failure alert! Returning to title, repeat, returning to title!"
 
 #: D:/Desktop/andsimscripts/src/script.py:1467
 msgid "看起来遇到了一些非同寻常的情况...重启游戏."
@@ -1315,11 +1060,6 @@ msgstr "Restarting due to chest taking too long in state: None."
 msgid "由于战斗用时过久, 在state:None中重启."
 msgstr "Restarting due to combat taking too long in state: None."
 
-#: D:/Desktop/andsimscripts/src/script.py:2036
-#: D:/Desktop/andsimscripts/src/script.py:2547
-msgid "进行开启宝箱后的恢复."
-msgstr "Performing post-chest recovery."
-
 #: D:/Desktop/andsimscripts/src/script.py:2041
 #: D:/Desktop/andsimscripts/src/script.py:2552
 msgid "由于面板配置, 进行开启宝箱后恢复."
@@ -1461,53 +1201,6 @@ msgstr "Completed third trap."
 msgid "第{a}次\"鸟剑\"完成. 该次花费时间{b:.2f}."
 msgstr "Run {a} of \"Fordraig Sword\" completed. Time: {b:.2f}s."
 
-#: D:/Desktop/andsimscripts/src/script.py:2433
-msgid "注意, \"休息间隔\"控制连续战斗多少次后回城. 当前未启用休息, 强制设置为1."
-msgstr ""
-"Note: \"Rest Interval\" controls how many combats before returning to town. "
-"Rest currently disabled, forcing to 1."
-
-#: D:/Desktop/andsimscripts/src/script.py:2436
-msgid "注意, \"休息间隔\"控制连续战斗多少次后回城. 当前值0为无效值, 最低为1."
-msgstr ""
-"Note: \"Rest Interval\" controls how many combats before returning to town. "
-"Current value 0 is invalid, minimum is 1."
-
-#: D:/Desktop/andsimscripts/src/script.py:2438
-msgid "注意, 该流程不包括时间跳跃和接取任务, 请确保接取任务后再开启!"
-msgstr ""
-"Note: This task does not include time leap and task acceptance, please "
-"ensure the task is accepted before starting!"
-
-#: D:/Desktop/andsimscripts/src/script.py:2456
-msgid "已抵达目标地点, 开始战斗."
-msgstr "Arrived at target location, starting combat."
-
-#: D:/Desktop/andsimscripts/src/script.py:2459
-#, python-brace-format
-msgid "第{a}轮开始."
-msgstr "Round {a} start."
-
-#: D:/Desktop/andsimscripts/src/script.py:2476
-msgid "第1场战斗结束."
-msgstr "Combat 1 finished."
-
-#: D:/Desktop/andsimscripts/src/script.py:2480
-msgid "第2场战斗结束."
-msgstr "Combat 2 finished."
-
-#: D:/Desktop/andsimscripts/src/script.py:2484
-#, python-brace-format
-msgid "第{a}轮结束."
-msgstr "Round {a} finished."
-
-#: D:/Desktop/andsimscripts/src/script.py:2495
-#, python-brace-format
-msgid "第{a}x{b}轮\"击退敌势力\"完成, 共计{c}场战斗. 该次花费时间{c:.2f}秒."
-msgstr ""
-"Round {a}x{b} of \"Repel Enemy Forces\" completed. Total combats: {c}. Time:"
-" {d:.2f}s."
-
 #: D:/Desktop/andsimscripts/src/script.py:2628
 #, python-brace-format
 msgid "第{a}次三牛完成. 本次用时:{b}秒. 累计开箱子{c}, 累计战斗{d}, 累计用时{e}秒."
@@ -1586,37 +1279,6 @@ msgstr "Step 5: Disable traps"
 msgid "第六步: 第一个箱子"
 msgstr "Step 6: First chest"
 
-#: D:/Desktop/andsimscripts/src/script.py:2758
-#, python-brace-format
-msgid "第{a}次约定之剑完成. 本次用时:{b}秒. 累计开箱子{c}, 累计战斗{d}, 累计用时{e}秒."
-msgstr ""
-"Run {a} of \"Sword of Promise\" completed. Time: {b}s. Total chests opened: "
-"{c}, total combats: {d}, total time: {e}s."
-
-#: D:/Desktop/andsimscripts/src/script.py:2772
-msgid "第三步: 前往王城)"
-msgstr "Step 3: Go to Royal Capital)"
-
-#: D:/Desktop/andsimscripts/src/script.py:2785
-msgid "第五步: 进入洞窟"
-msgstr "Step 5: Enter the Cavern"
-
-#: D:/Desktop/andsimscripts/src/script.py:2796
-msgid "第六步: 1层找人"
-msgstr "Step 6: Find person on Floor 1"
-
-#: D:/Desktop/andsimscripts/src/script.py:2806
-msgid "第七步: 2层找人"
-msgstr "Step 7: Find person on Floor 2"
-
-#: D:/Desktop/andsimscripts/src/script.py:2817
-msgid "第八步: 3层找人"
-msgstr "Step 8: Find person on Floor 3"
-
-#: D:/Desktop/andsimscripts/src/script.py:2833
-msgid "第九步: 离开洞穴"
-msgstr "Step 9: Leave the cave"
-
 #: D:/Desktop/andsimscripts/src/script.py:2846
 #, python-brace-format
 msgid "第{a}次巨人完成. 本次用时:{b}秒. 累计开箱子{c}, 累计战斗{d}, 累计用时{e}秒."
@@ -1638,59 +1300,6 @@ msgstr ""
 msgid "第一步: 时空跳跃..."
 msgstr "Step 1: Time-Space Leap..."
 
-#: D:/Desktop/andsimscripts/src/script.py:2913
-#: D:/Desktop/andsimscripts/src/script.py:2994
-#: D:/Desktop/andsimscripts/src/script.py:3110
-msgid "第四步: 悬赏揭榜"
-msgstr "Step 4: Claim Bounty"
-
-#: D:/Desktop/andsimscripts/src/script.py:2920
-#: D:/Desktop/andsimscripts/src/script.py:3001
-msgid "第五步: 击杀蝎女"
-msgstr "Step 5: Defeat Scorpion Woman"
-
-#: D:/Desktop/andsimscripts/src/script.py:2929
-#: D:/Desktop/andsimscripts/src/script.py:3024
-#: D:/Desktop/andsimscripts/src/script.py:3127
-msgid "第六步: 提交悬赏"
-msgstr "Step 6: Turn in Bounty"
-
-#: D:/Desktop/andsimscripts/src/script.py:2940
-#: D:/Desktop/andsimscripts/src/script.py:3039
-#: D:/Desktop/andsimscripts/src/script.py:3138
-msgid "第七步: 休息"
-msgstr "Step 7: Rest"
-
-#: D:/Desktop/andsimscripts/src/script.py:2948
-#, python-brace-format
-msgid ""
-"第{a}次\"悬赏:蝎女\"完成. \n"
-"该次花费时间{b:.2f}s.\n"
-"总计用时{c:.2f}s.\n"
-"平均用时{d:.2f}"
-msgstr ""
-"Run {a} of \"Bounty: Scorpion Woman\" completed.\n"
-"Time: {b:.2f}s.\n"
-"Total time: {c:.2f}s.\n"
-"Average: {d:.2f}s"
-
-#: D:/Desktop/andsimscripts/src/script.py:3012
-msgid "第5.5步: 击杀风暴六手"
-msgstr "Step 5.5: Defeat Storm Six-Arms"
-
-#: D:/Desktop/andsimscripts/src/script.py:3047
-#, python-brace-format
-msgid ""
-"第{a}次\"悬赏:蝎女+六手\"完成. \n"
-"该次花费时间{b:.2f}s.\n"
-"总计用时{c:.2f}s.\n"
-"平均用时{d:.2f}"
-msgstr ""
-"Run {a} of \"Bounty: Scorp. + six-limb\" completed.\n"
-"Time: {b:.2f}s.\n"
-"Total time: {c:.2f}s.\n"
-"Average: {d:.2f}s"
-
 #: D:/Desktop/andsimscripts/src/script.py:3082
 #, python-brace-format
 msgid ""
@@ -1700,23 +1309,6 @@ msgid ""
 "平均用时{d:.2f}"
 msgstr ""
 "Run {a} of \"Steel Trial\" completed.\n"
-"Time: {b:.2f}s.\n"
-"Total time: {c:.2f}s.\n"
-"Average: {d:.2f}s"
-
-#: D:/Desktop/andsimscripts/src/script.py:3117
-msgid "第五步: 和吉尔说再见吧"
-msgstr "Step 5: Say goodbye to Jill"
-
-#: D:/Desktop/andsimscripts/src/script.py:3146
-#, python-brace-format
-msgid ""
-"第{a}次\"悬赏:吉尔\"完成. \n"
-"该次花费时间{b:.2f}s.\n"
-"总计用时{c:.2f}s.\n"
-"平均用时{d:.2f}"
-msgstr ""
-"Run {a} of \"Bounty: Jill\" completed.\n"
 "Time: {b:.2f}s.\n"
 "Total time: {c:.2f}s.\n"
 "Average: {d:.2f}s"
@@ -1735,13 +1327,6 @@ msgstr ""
 "Completed {a} inn rests.\n"
 "Total time: {c:.2f}s.\n"
 "Average time: {d:.2f}s."
-
-#: D:/Desktop/andsimscripts/src/script.py:3166
-#, python-brace-format
-msgid "第{a}次要塞小精灵完成. 本次用时:{b}秒. 累计开箱子{c}, 累计战斗{d}, 累计用时{e}秒."
-msgstr ""
-"Run {a} of \"Stronghold Pixie\" completed. Time: {b}s. Total chests opened: "
-"{c}, total combats: {d}, total time: {e}s."
 
 #: D:/Desktop/andsimscripts/src/utils.py:234
 msgid "配置已保存。"
