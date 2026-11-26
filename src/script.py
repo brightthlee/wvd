@@ -3127,7 +3127,8 @@ def Factory():
         while 1:
             FindCoordsOrElseExecuteFallbackAndWait(
                 ["dungFlag","combatActive","chestOpening","whowillopenit","RiseAgain", "ambush"],
-                [[1,1],"chestFlag"],
+                # A quest dialogue (e.g. the Sand Shadow Cave password) can appear right after the chest opens.
+                [[1,1],"chestFlag"] + list(quest._SPECIALDIALOGOPTION or []),
                 1)
             scn = ScreenShot()
 
