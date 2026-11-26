@@ -2531,6 +2531,82 @@ def Factory():
             logger.error(_("派遣处理完后没有回到城镇."))
         logger.info(_("派遣检查结束, 共重新派遣{a}批.".format(a=sent)))
         return sent
+    # The two spots of the lake-south dungeon where worms can be dug: the map pixel after the top-right drag (like every
+    # "position" target) and the heading the dig needs there. They are not tied to the yellow check marks, which
+    # disappear once the user clears them.
+    WORM_SPOTS = [
+        (TargetInfo("position", "右上", [553, 875]), "S"),
+        (TargetInfo("position", "右上", [607, 1034]), "N"),
+    ]
+    HEADINGS = "NESW" # Clockwise: a swipe to the right turns the party one step along this string.
+    MAGNIFIER_BUTTON = [52, 1180]
+    SEARCH_CLOSE_BUTTON = [825, 1530]
+    LIGHT_SPOT_MIN_PIXELS = 60 # Near-white pixels under the toolbar when a light spot is on the floor (155-276 seen, 7-12 without).
+    def PlayerHeading(scn):
+        """The heading ("N", "E", "S" or "W") of the yellow arrow on the minimap, None when it is not visible."""
+        hsv = cv2.cvtColor(CutRoI(scn, [[735, 105, 55, 65]]), cv2.COLOR_BGR2HSV)
+        mask = (hsv[:,:,0] >= 20) & (hsv[:,:,0] <= 35) & (hsv[:,:,1] > 150) & (hsv[:,:,2] > 200)
+        ys, xs = np.nonzero(mask)
+        if len(xs) < 15:
+            return None
+        # The tip of the arrow lies farther from the centre of its pixels than the base does.
+        reach = {"N": ys.mean() - ys.min(), "S": ys.max() - ys.mean(), "W": xs.mean() - xs.min(), "E": xs.max() - xs.mean()}
+        return max(reach, key=reach.get)
+    def TurnTo(heading):
+        for underscore in range(4):
+            current = PlayerHeading(ScreenShot())
+            if current is None or current == heading:
+                return current == heading
+            steps = (HEADINGS.index(heading) - HEADINGS.index(current)) % 4
+            if steps == 3:
+                DeviceShell("input swipe 600 500 200 500 300") # One step anticlockwise.
+            else:
+                DeviceShell("input swipe 200 500 600 500 300") # One step clockwise; two steps are two swipes.
+            Sleep(2.5)
+        return False
+    def LightSpotPixels(scn):
+        return int((CutRoI(scn, [[300, 1130, 300, 170]]).min(axis=2) > 235).sum())
+    def DigWormsAt(index, continuing = False):
+        """Walk to a worm spot, face the dig direction and dig when a light spot is on the floor. continuing: the party is
+        already inside the dungeon. Returns True when something was dug."""
+        spot, facing = WORM_SPOTS[index]
+        RestartableSequenceExecution(
+            lambda: StateDungeon([spot], continuing=continuing)
+            )
+        # StateDungeon may leave the map open once the spot is reached; close it to see the minimap and the floor.
+        # Only press Back when the map is really open: tapping the party panel instead opens a character page.
+        if CheckIf(ScreenShot(), "mapFlag"):
+            PressReturn()
+            Sleep(2)
+        if not TurnTo(facing):
+            logger.info(f"Worm spot {index}: could not face {facing}.")
+            return False
+        scn = ScreenShot()
+        lightPixels = LightSpotPixels(scn)
+        if lightPixels < LIGHT_SPOT_MIN_PIXELS:
+            logger.info(f"Worm spot {index}: no light spot ({lightPixels} bright pixels), nothing to dig.")
+            SaveImage(scn, prefix="worm_nolight")
+            return False
+        Press(MAGNIFIER_BUTTON)
+        Sleep(2.5)
+        # In the search view the light spot is a large white blob, centred on the spot.
+        mask = CutRoI(ScreenShot(), [[200, 1000, 500, 500]]).min(axis=2) > 235
+        ys, xs = np.nonzero(mask)
+        if len(xs) == 0:
+            logger.info(f"Worm spot {index}: no light spot in the search view, closing it.")
+            Press(SEARCH_CLOSE_BUTTON)
+            Sleep(2)
+            return False
+        Press([int(xs.mean()) + 200, int(ys.mean()) + 1000])
+        logger.info(f"Worm spot {index}: digging.")
+        # The dig plays a few dialogue pages ("dug up the ground", the worm, how many); tap them away.
+        for underscore in range(10):
+            Sleep(3)
+            if CheckIf(ScreenShot(), "dungFlag"):
+                break
+            Press([450, 700])
+        runtimeContext.record_special_event("Worms dug")
+        return True
     def StateEoT():
         runtimeContext._RESUMEAVAILABLE = False
 
@@ -3051,9 +3127,11 @@ def Factory():
                 return DungeonState.Combat
             
             TryPressRetry(scn)
-    def StateDungeon(originalTargetInfoList : list[TargetInfo], keepProgress = False):
+    def StateDungeon(originalTargetInfoList : list[TargetInfo], keepProgress = False, continuing = False):
         # By default every call works on its own copy, so a restart re-runs the whole list.
         # With keepProgress the caller's list is used directly: finished targets stay removed across restarts.
+        # A call is taken for entering the dungeon (recovery first, strategy reload) unless it is "continuing" the
+        # previous one, for a caller that walks on inside the dungeon after doing something in between.
         targetInfoList = originalTargetInfoList if keepProgress else copy.deepcopy(originalTargetInfoList)
         gameFrozen_StateNoneScreenHistory = []
         gameFrozen_StateMapCounter = 0
@@ -3077,10 +3155,10 @@ def Factory():
                 ReloadStrategy()
             return
         
-        runtimeContext.NEED_RECOVER_WHEN_BEGINNING = True
+        runtimeContext.NEED_RECOVER_WHEN_BEGINNING = not continuing
         runtimeContext._RESUMERE_TRY_COUNTER = 0 # 刚进入地下城, 重置resume连点计数.
 
-        if runtimeContext.CURRENT_STRATEGY.get("need_reload_when_dungeon_begins", False) == True:
+        if not continuing and runtimeContext.CURRENT_STRATEGY.get("need_reload_when_dungeon_begins", False) == True:
             logger.info("由于面板设置, 在进入副本时重置了战斗策略.")
             ReloadStrategy()
         
@@ -4481,8 +4559,11 @@ def Factory():
                     RestartableSequenceExecution(
                         lambda: StateEoT()
                         )
+                    walkToFishSpot()
+                def walkToFishSpot(continuing = False):
+                    # continuing: the party is already inside the dungeon (it came back from digging worms).
                     RestartableSequenceExecution(
-                        lambda: StateDungeon([TargetInfo("position","右上",[339,555])])
+                        lambda: StateDungeon([TargetInfo("position","右上",[339,555])], continuing=continuing)
                         )
                     RestartableSequenceExecution(
                         lambda: Press(FindCoordsOrElseExecuteFallbackAndWait("fishing/startfishing",["mapFlag", "input swipe 450 900 450 600", [450,500]],1))
@@ -4546,12 +4627,25 @@ def Factory():
                                     Press([450, 1388])
                                     Sleep(2)
                                 else:
-                                    # Swapping did not help: every bait is used up. Go back to town and end fishing.
-                                    logger.info("所有鱼饵都用完了, 回城并结束钓鱼.")
+                                    # Swapping did not help: every bait is used up. Dig worms at both spots next to the
+                                    # lake and fish on with them; when neither spot has a light spot, go back to town and
+                                    # end the round.
+                                    logger.info("All baits are used up, digging worms.")
                                     RestartableSequenceExecution(
-                                        lambda: leaveFishingToTown()
+                                        lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
                                         )
-                                    break
+                                    dug = [DigWormsAt(spotIndex, continuing=True) for spotIndex in range(len(WORM_SPOTS))]
+                                    if not any(dug):
+                                        logger.info("No light spot at either spot, going back to town and ending the round.")
+                                        RestartableSequenceExecution(
+                                            lambda: leaveFishingToTown()
+                                            )
+                                        break
+                                    logger.info("Worms dug, back to fishing.")
+                                    RestartableSequenceExecution(
+                                        lambda: walkToFishSpot(continuing=True)
+                                        )
+                                    bait_swaps = 0
                                 continue
 
                         for i in range(5):
