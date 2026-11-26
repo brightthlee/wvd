@@ -616,6 +616,38 @@ def StateCombat_DetectArrow(screenshot):
 
     results = [(d['center'][0], d['center'][1], d['score'], d['label']) for d in kept]
     return results, marked_img
+def Fishing_IsReeling(screenshot):
+    """True when the reeling control is on screen: a bright knob at (450,1245) inside a dark ring (900x1600 screen)."""
+    gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY)
+    yy, xx = np.ogrid[:gray.shape[0], :gray.shape[1]]
+    dist = np.hypot(xx - 450, yy - 1245)
+    return bool(gray[dist < 50].mean() > 90 and gray[(dist > 75) & (dist < 105)].mean() < 45)
+ROD_TOO_BENT_TIP_Y = 100 # While reeling, a rod tip above this row means the rod is bent so far that the line is under too much tension.
+def Fishing_RodTipY(screenshot):
+    """Row of the fishing rod tip on the reeling screen (900x1600), or None when the rod cannot be followed.
+    The rod is followed upward from the reel handle (row 1080) as the right-most bright run, one row at a time and never
+    more than 14 pixels away from the row below. The more the rod bends the higher its tip goes (about 300 when it is
+    relaxed, near 0 when it arches over the top of the screen)."""
+    gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY).astype(np.int16)
+    base_row = gray[1079:1082].max(axis=0)
+    base_row[:520] = 0
+    base_xs = np.where(base_row > 85)[0]
+    if len(base_xs) == 0:
+        return None
+    x = float(base_xs[-1])
+    tip_y, lost = 1080, 0
+    for y in range(1076, 0, -4):
+        lo, hi = int(max(x - 14, 0)), int(min(x + 14, 899))
+        bright = np.where(gray[y-1:y+2, lo:hi+1].max(axis=0) > 85)[0]
+        if len(bright) == 0:
+            lost += 1
+            if lost >= 4:
+                break
+            continue
+        lost = 0
+        x = lo + float(np.mean(bright))
+        tip_y = y
+    return tip_y
 def Fishing_DetectBobber(screenshot):
     t = loadShapeTemplate("fishing/bobber")
     bobber = t['gray']
@@ -660,5 +692,12 @@ def Fishing_DetectBobber(screenshot):
 
     return [(d['center'][0], d['center'][1], d['score'], d['match_score'])
             for d in final], marked
+
+BOBBER_MIN_COLOR_PIXELS = 5 # Water is blue, so this many non-blue pixels in the bobber area mean something is still floating there.
+def Fishing_BobberVisible(screenshot):
+    # The shape detector above misses a small or far bobber (its top is green there); a bite sinks it completely, so no colour is left.
+    b, g, r = (screenshot[:, :, i].astype(np.int16) for i in range(3))
+    warm = np.maximum(r, g)
+    return int(((warm > b + 15) & (warm > 60)).sum()) >= BOBBER_MIN_COLOR_PIXELS
 
 # EOF

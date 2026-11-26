@@ -5,6 +5,8 @@ from enum import Enum
 import os
 import shutil
 import subprocess
+import math
+import threading
 import random
 from threading import Thread,Event
 from pathlib import Path
@@ -1291,6 +1293,7 @@ def Factory():
         restartGame()
         return None
     MAX_RESTARTS_WITHOUT_PROGRESS = 5 # Restarts in a row, without a state change or a finished target in between, before the bot stops.
+    GAME_PACKAGE = "jp.co.drecom.wizardry.daphne"
     def restartGame(skip_screenshot = False, force_restart_EMU = False):
         nonlocal runtimeContext
         runtimeContext.record_special_event(_("重启游戏"))
@@ -1308,7 +1311,7 @@ def Factory():
             logger.info(_("进行重启前截图..."))
             SaveImage(ScreenShot())
 
-        package_name = "jp.co.drecom.wizardry.daphne"
+        package_name = GAME_PACKAGE
 
         # A restart that does not lead anywhere repeats forever (e.g. a "new version available" dialog whose button
         # opens the store, so every launch ends the same way). Give up and stop instead of spinning.
@@ -4396,22 +4399,20 @@ def Factory():
                 bait_swaps = 0 # consecutive bait swaps without a cast in between
                 # Water layer (metres, None = leave the setting alone) and the swipes back from the right edge
                 # before a cast (2 = middle towards the right, 1 = right side of the lake) for each target.
-                # The third value is the image of the bait to pick in the change-tackle window (None = keep the one in use).
-                fishing_depth, back_swipes, fishing_bait = {
-                    "fishing-trout": (10, 2, "fishing/baitworm"),
-                    "fishing-catfish": (15, 1, None),
-                }.get(setting.FARM_TARGET, (None, 2, None))
+                fishing_depth, back_swipes = {
+                    "fishing-trout": (10, 2),
+                    "fishing-catfish": (15, 1),
+                }.get(setting.FARM_TARGET, (None, 2))
                 depth_set = False
-                bait_set = False
+                first_pull_at = None
+                # Reeling is turning the finger clockwise around the knob of the reel control (centre 450,1245): 8 points
+                # of a circle, starting at the top.
+                reel_circle = [(int(450 + 150 * math.sin(2 * math.pi * k / 8)), int(1245 - 150 * math.cos(2 * math.pi * k / 8)))
+                               for k in range(8)]
                 ################
                 fishinfo = {}
                 def CollectFishInfo(scn):
                     nonlocal fishinfo
-                    vals_size = {
-                            "小": CheckHow(scn,"fishing/size_small"),
-                            "普通": CheckHow(scn,"fishing/size_average"),
-                            "大": CheckHow(scn,"fishing/size_large"),
-                            }
                     vals_category = {
                             "鲈鱼": CheckHow(scn,"fishing/鲈鱼", [[0,1100,900,150]]),
                             "雅罗": CheckHow(scn,"fishing/雅罗", [[0,1100,900,150]]),
@@ -4421,15 +4422,13 @@ def Factory():
                             "三文鱼": CheckHow(scn,"fishing/三文鱼", [[0,1100,900,150]]),
                             "杂鱼": CheckHow(scn,"fishing/杂鱼", [[0,1100,900,150]]),
                         }
-                    if vals_size[match_size:=max(vals_size,key=vals_size.get)] > 0.9:
-                        if vals_category[best := max(vals_category, key=vals_category.get)] > 0.9:
-                            logger.info(f"获得了{match_size}{best}!")
-                            fishinfo.setdefault(match_size, {}).setdefault(best, 0)
-                            fishinfo[match_size][best]+=1
-                        else:
-                            logger.info(f"某些无法判断的东西...")
-                            fishinfo.setdefault(match_size, {}).setdefault("未收录", 0)
-                            fishinfo[match_size]["未收录"]+=1
+                    if vals_category[best := max(vals_category, key=vals_category.get)] > 0.9:
+                        logger.info(f"Caught {best}!")
+                        fishinfo[best] = fishinfo.get(best, 0) + 1
+                    else:
+                        logger.info("Caught something unidentifiable...")
+                        SaveImage(scn, prefix="unknown_fish")
+                        fishinfo["未收录"] = fishinfo.get("未收录", 0) + 1
                     ################       
 
                     fish_order = list(vals_category.keys()) + ["未收录"]
@@ -4437,10 +4436,9 @@ def Factory():
                     parts = []
 
                     for fish in fish_order:
-                        for size in ("大", "普通", "小"):  # 普通在前，小在后
-                            count = fishinfo.get(size, {}).get(fish, 0)
-                            if count:
-                                parts.append(f"{size}{fish} {count}条")
+                        count = fishinfo.get(fish, 0)
+                        if count:
+                            parts.append(f"{fish} x{count}")
 
                     if parts:
                         return ", ".join(parts) + "."
@@ -4460,75 +4458,11 @@ def Factory():
                     Sleep(1)
                     Press([450, 1508])
                     Sleep(2)
-                def SelectFishingBait(template):
-                    # Open the change-tackle window (the bait icon at the bottom of the fishing screen), tap the wanted bait
-                    # and close the window. A bait that is already selected is covered by its label and is not found.
-                    Press([516, 1529])
-                    Sleep(2)
-                    pos = CheckIf(ScreenShot(), template)
-                    if pos:
-                        Press(pos)
-                        Sleep(1)
-                    else:
-                        logger.info("没有找到要换的鱼饵(可能已经选中).")
-                    Press([450, 1388])
-                    Sleep(2)
-                def refillBait(): # 从钓鱼界面退出并回城并更换鱼饵.
-                    Press([516, 1529])
-                    Sleep(2)
-                    # bait_area = CutRoI(ScreenShot(), [[121, 1081, 100, 100]])
-                    # bait_template = LoadTemplateImage("fishing/nobaitinbag")
-                    # bait_area_gray = cv2.cvtColor(bait_area, cv2.COLOR_BGR2GRAY) if bait_area.ndim == 3 else bait_area
-                    # bait_template_gray = cv2.cvtColor(bait_template, cv2.COLOR_BGR2GRAY) if bait_template.ndim == 3 else bait_template
-                    # bait_result = cv2.matchTemplate(bait_area_gray, bait_template_gray, cv2.TM_CCOEFF_NORMED)
-                    # _, bait_max_val, _, _ = cv2.minMaxLoc(bait_result)
-                    # logger.info(f"鱼饵对比结果: {bait_max_val:.2f}")
-                    # if bait_max_val >= 0.8:
-                    if CheckIf(ScreenShot(),"fishing/nobaitinbag",[[121, 1081, 100, 100]]):
-                        logger.info("真的没有了.")
-                        RestartableSequenceExecution(
-                            lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
-                            )
-                        RestartableSequenceExecution(
-                            lambda: StateDungeon([TargetInfo("position","右上",[818,928])])
-                            )
-                        if CheckIf(ScreenShot(),"intoWorldMap"):
-                            Press([50,1535])
-                        FindCoordsOrElseExecuteFallbackAndWait("ItemList",[[860,1150]],1)
-                        pos = FindCoordsOrElseExecuteFallbackAndWait("fishing/iconbait",[[135,1294],[660,1200]],1)
-                        FindCoordsOrElseExecuteFallbackAndWait("whowillyougiveitto",["transfer",[pos[0]+750-111,pos[1]]],1)
-                        pos = CheckIf(ScreenShot(),"fishing/baitbox")
-                        for i in range(70):
-                            Press(pos)
-                            Sleep(0.5)
-                        FindCoordsOrElseExecuteFallbackAndWait("Inn",["return",[1,1]],1)
-
-                        # 回城换鱼饵也是回城时间点, 顺便检查定时重启模拟器.
-                        if ShouldEmulatorRestart():
-                            logger.info(_("距离上次重启模拟器已超过{a}小时, 强制重启模拟器.").format(
-                                a=setting.MAXIMUM_TIME_INTERVALS_BETWEEN_RESTARTING_EMU))
-                            runtimeContext._CRASHCOUNTER = 0
-                            RestartableSequenceExecution(
-                                lambda: restartGame(force_restart_EMU=True)
-                                if ShouldEmulatorRestart() else None)
-                            
-                            # 重启开始后中断换鱼饵, 重新开始定位:
-                            return
-
-                        RestartableSequenceExecution(
-                            lambda: goToFishing()
-                            )
-
-                        logger.info("换鱼饵结束.")
-                        Sleep(10)
-                    else:
-                        logger.info("鱼饵还有, 不需要更换.")
-                        Sleep(1)
-                        Press([196, 1153])
-                        Sleep(2)
-                        FindCoordsOrElseExecuteFallbackAndWait("fishing/cast","fishing/closeChangeInfo",3)
+                def BobberGone(scn):
+                    area = CutRoI(scn,[[250,500,400,600]])
+                    return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(area)
                 def leaveFishingToTown():
-                    # Same exit sequence as refillBait: quit the fishing screen, walk to the dungeon exit and return.
+                    # Quit the fishing screen, walk to the dungeon exit and return to town.
                     RestartableSequenceExecution(
                         lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
                         )
@@ -4570,7 +4504,6 @@ def Factory():
                             lambda: goToFishing()
                             )
                         depth_set = False
-                        bait_set = False
                         continue
 
                     if CheckIf(scn, "accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]]):
@@ -4587,11 +4520,6 @@ def Factory():
                             logger.info(f"设置水层: {fishing_depth}m.")
                             SetFishingDepth(fishing_depth)
                             depth_set = True
-                            continue
-                        if fishing_bait and not bait_set:
-                            logger.info("选择鱼饵.")
-                            SelectFishingBait(fishing_bait)
-                            bait_set = True
                             continue
                         if CheckIf(scn,"fishing/nobait",[[530,1469,120,120]]):
                             def _baitScore(name):
@@ -4632,26 +4560,37 @@ def Factory():
                         for i in range(back_swipes):
                             DeviceShell(f"input swipe 850 1200 50 1200 100")
                         Sleep(1)
-                        logger.info("下杆!")
+                        cast_seconds = random.uniform(2, 4)
+                        logger.info(f"Casting, holding {cast_seconds:.1f} s.")
                         bait_swaps = 0
-                        DeviceShell(f"input swipe 400 1200 450 1250 4000")
+                        DeviceShell(f"input swipe 400 1200 450 1250 {int(cast_seconds * 1000)}")
                         t = time.time()
+                        first_pull_at = None
                         Sleep(10)
                         continue
 
                     if pos:=CheckIf(scn, "fishing/striking"):
-                        if time.time()-t>300:
-                            logger.info("5分钟了还没钓到, 重来吧.")
+                        if first_pull_at is not None and time.time()-first_pull_at>30:
+                            logger.info("Still not hooked 30 s after the pull, reeling in to start over.")
+                            failed_fishing += 1
+                            first_pull_at = None
+                            Press(pos)
+                            Sleep(5)
+                            continue
+                        if time.time()-t>180:
+                            logger.info("Nothing after 3 minutes, starting over.")
                             failed_fishing += 1
                             Press(pos)
                             Sleep(5)
-                        fishbobber, img = Fishing_DetectBobber(CutRoI(scn,[[250,500,400,600]]))
-                        # SaveImage(img)
-                        logger.debug(fishbobber)
-                        if fishbobber == []:
+                        # A bite keeps the bobber under and a nibble brings it back, so look at a second frame before pulling.
+                        if BobberGone(scn) and BobberGone(ScreenShot()):
                             logger.info("拉杆!")
+                            if first_pull_at is None:
+                                first_pull_at = time.time()
                             DeviceShell(f"input swipe 450 700 450 50 100")
-                            Sleep(3) # 拉杆动画大约2秒动作和0.2秒冷却
+                            pulled_at = time.time()
+                            while time.time() - pulled_at < 4 and not Fishing_IsReeling(ScreenShot()):
+                                pass
                         else:
                             if tick % 15 == 0:
                                 logger.info("等待着猎物...")
@@ -4664,9 +4603,8 @@ def Factory():
                         t = 0
                         info = CollectFishInfo(scn)
                         summary_events = dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {})
-                        for size, fishes in fishinfo.items():
-                            for fish_name, count in fishes.items():
-                                summary_events[f"{size}{fish_name}"] = count
+                        for fish_name, count in fishinfo.items():
+                            summary_events[fish_name] = count
                         logger.info(
                             f"已完成近端钓鱼{fish}次, 失败{failed_fishing}次.\n累计用时{time.time()-start_time:.2f}秒, 平均每条鱼用时{(time.time()-start_time)/fish:.2f}秒.\n{info}",
                             summary=True,
@@ -4682,18 +4620,45 @@ def Factory():
                             },
                             summary_events=summary_events,
                         )
-                        SaveImage(scn=scn)
                         Sleep(5)
                         continue
 
-                    Press([250,1200])
-                    DeviceShell(f"input motionevent DOWN 243 1200")
-                    Sleep(0.2)
-                    for i in range(15):
-                        for j in range(12):
-                            DeviceShell(f"input motionevent MOVE 243 {1100-j*100}")
-                            Sleep(0.02)
-                    DeviceShell(f"input motionevent UP 243 1200")
+                    if Fishing_IsReeling(scn):
+                        first_pull_at = None
+                        stop_turning, hold_still, turn_errors = threading.Event(), threading.Event(), []
+                        def turn_finger():
+                            try:
+                                while not stop_turning.is_set():
+                                    for x, y in reel_circle:
+                                        while hold_still.is_set() and not stop_turning.is_set():
+                                            time.sleep(0.05)
+                                        if stop_turning.is_set():
+                                            break
+                                        DeviceShell(f"input motionevent MOVE {x} {y}")
+                            except Exception as e:
+                                turn_errors.append(e)
+                        DeviceShell(f"input motionevent DOWN {reel_circle[0][0]} {reel_circle[0][1]}")
+                        finger = threading.Thread(target=turn_finger, daemon=True)
+                        finger.start()
+                        reel_started = time.time()
+                        while time.time() - reel_started < 120 and not GlobalStopEvent.is_set() and not turn_errors:
+                            scn = ScreenShot()
+                            if not Fishing_IsReeling(scn):
+                                break
+                            rod_tip_y = Fishing_RodTipY(scn)
+                            logger.debug(f"Rod tip height: {rod_tip_y}")
+                            if rod_tip_y is not None and rod_tip_y < ROD_TOO_BENT_TIP_Y:
+                                hold_still.set()
+                            else:
+                                hold_still.clear()
+                        stop_turning.set()
+                        finger.join()
+                        DeviceShell(f"input motionevent UP {reel_circle[0][0]} {reel_circle[0][1]}")
+                        if turn_errors:
+                            raise turn_errors[0]
+                        continue
+
+                    Sleep(1)
             case "test":
                 pass
                     
