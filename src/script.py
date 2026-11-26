@@ -2531,6 +2531,73 @@ def Factory():
             logger.error(_("派遣处理完后没有回到城镇."))
         logger.info(_("派遣检查结束, 共重新派遣{a}批.".format(a=sent)))
         return sent
+    SHOP_MENU_EXIT = [745, 1000] # "Leave" entry of the shop menu.
+    SHOP_MENU_BUY_ROI = [[700, 648, 80, 36]] # The "Buy" entry of the shop menu; the same word is also a button elsewhere.
+    SHOP_LIST_BACK = [150, 1525]
+    SHOP_LIST_SWIPE = "input swipe 240 900 240 300 400" # Drags the item list up by several entries.
+    SHOP_LAST_ITEM = [240, 920] # The bottom entry of the list once it is scrolled to its end.
+    SHOP_PLUS = [551, 1360]
+    SHOP_BUY_BUTTON = [447, 1515]
+    SHOP_BAIT_STACK = 50 # How many baits the bait box holds.
+    def ShopBackToTown():
+        """Leave the shop screens until the town is on screen again. Returns True when it is."""
+        for underscore in range(8):
+            scn = ScreenShot()
+            if CheckIf(scn, "Inn"):
+                return True
+            if CheckIf(scn, "shop/ListTitle"):
+                Press(SHOP_LIST_BACK)
+            elif CheckIf(scn, "shop/MenuBuy", SHOP_MENU_BUY_ROI):
+                Press(SHOP_MENU_EXIT)
+            else:
+                PressReturn()
+            Sleep(3)
+        return False
+    def StateRestockBait():
+        """In town: buy the most expensive bait of the item shop (the last entry of its list) and put it into the bait
+        box. Returns True when the purchase went through."""
+        scn = ScreenShot()
+        shopPos = CheckIf(scn, "shop/ItemShop")
+        if not shopPos:
+            logger.info("Restock bait: no item shop found in town.")
+            return False
+        logger.info("Restock bait: going to the item shop.")
+        Press([shopPos[0], shopPos[1]-54]) # The shop icon, just above its label.
+        name, pos = DispatchWaitFor(["shop/MenuBuy"], 20)
+        if name is None:
+            logger.info("Restock bait: the shop menu did not open, giving up.")
+            ShopBackToTown()
+            return False
+        Press(pos)
+        name, underscore = DispatchWaitFor(["shop/ListTitle"], 20)
+        if name is None:
+            logger.info("Restock bait: the buy screen did not open, giving up.")
+            ShopBackToTown()
+            return False
+        Sleep(1)
+        # The baits sit at the end of the list, sorted by price: scroll to the end and take the last entry.
+        for underscore in range(6):
+            DeviceShell(SHOP_LIST_SWIPE)
+            Sleep(0.5)
+        Sleep(1)
+        Press(SHOP_LAST_ITEM)
+        Sleep(1)
+        for underscore in range(SHOP_BAIT_STACK - 1):
+            Press(SHOP_PLUS)
+        Sleep(1)
+        Press(SHOP_BUY_BUTTON)
+        name, pos = DispatchWaitFor(["shop/ToBaitBox"], 10)
+        bought = name is not None
+        if bought:
+            Press(pos)
+            Sleep(2)
+            logger.info("Restock bait: bought and put into the bait box.")
+            runtimeContext.record_special_event("Bait restocked")
+        else:
+            logger.info("Restock bait: no bait box option appeared, the purchase did not go through.")
+        if not ShopBackToTown():
+            logger.error("Restock bait: did not get back to town afterwards.")
+        return bought
     # The two spots of the lake-south dungeon where worms can be dug: the map pixel after the top-right drag (like every
     # "position" target) and the heading the dig needs there. They are not tied to the yellow check marks, which
     # disappear once the user clears them.
