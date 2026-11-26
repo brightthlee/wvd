@@ -1341,6 +1341,33 @@ def Factory():
 
         raise RestartSignal()
     GO_CAPITAL_AFTER_RESTARTS = 2 # Game restarts in a row without progress before the bot goes back to the capital.
+    def IsBlackFrame(img):
+        # Loading and transition frames are almost all black; they say nothing about the screen, so they are not used.
+        return img is None or float(np.mean(img)) < 8
+    def ScreenChanged(before, after):
+        """True/False when both frames are usable, None when either one is a black frame (no evidence either way)."""
+        if IsBlackFrame(before) or IsBlackFrame(after):
+            return None
+        # Water ripples and the bobber move a little on the same screen, so count only the pixels that really changed.
+        changed = cv2.absdiff(before, after).max(axis=2) > 60
+        return float(np.mean(changed)) > 0.05
+    def PressUnknownScreen(before):
+        """The screen was not recognised: tap (1,1), then the back key. Each step is checked by comparing the screen
+        before and after. Returns False only when the step was shown to have no effect; a black frame does not count."""
+        for label, action in [("tap (1,1)", lambda: Press([1,1])), ("KEYCODE_BACK", PressReturn)]:
+            action()
+            Sleep(3)
+            after = ScreenShot()
+            changed = ScreenChanged(before, after)
+            if changed is None:
+                logger.info(_("{a} 之后是黑屏, 不计入判断.".format(a=label)))
+                return True
+            if changed:
+                logger.info(_("{a} 之后画面有变化.".format(a=label)))
+                return True
+            logger.info(_("{a} 之后画面没有反应.".format(a=label)))
+            before = after
+        return False
     def GoToCapital(any_town=False):
         """Brings the character to the capital town from whatever screen the game is on, one screen at a time:
         title page, dungeon, Harken menu, outskirts list, another town (through the world map) or the world map itself.
@@ -1377,11 +1404,18 @@ def Factory():
                     Press(pos)
                     Sleep(3)
                 continue
-            if CheckIf(scn, "dungFlag"):
-                # In a dungeon: the icon at the top right walks to the Harken, or to the entrance of the floor above, which
-                # is the best way out. Wait for the walk to end; at the Harken the buttons below take over.
-                Press([838, 285])
+            if pos := CheckIf(scn, "dungFlag"):
+                # In a dungeon: this icon walks to the Harken, or to the entrance of the floor above, which is the best
+                # way out. It sits at the top right on the dungeon view and at the bottom toolbar on the full map, so press
+                # it where it was found. Wait for the walk to end; at the Harken the buttons below take over.
+                Press(pos)
                 StateMoving_CheckStop("exit")
+                continue
+            if pos := CheckIf(scn, "fishing/quit") or CheckIf(scn, "fishing/striking"):
+                # Still on the fishing screen (e.g. the game was left at the lake): leave it the same way the farm does.
+                # The idle screen has the quit button, a cast line in the water has the round X instead.
+                Press(pos)
+                Sleep(4)
                 continue
             if pos := CheckIf(scn, "Inn"):
                 if any_town:
@@ -1403,25 +1437,30 @@ def Factory():
                     Press([450,800])
                 Sleep(2)
                 continue
-            for target in ["returntotown", "returntotown_DH", "returnText", "leaveDung", "blessing"]:
+            for target in ["returntotown", "returntotown_DH", "returnText", "leaveDung", "blessing", "noProblem"]:
                 if pos := CheckIf(scn, target):
                     Press(pos)
                     break
             else:
-                Press([1,1])
+                PressUnknownScreen(scn)
             Sleep(4)
         return False
-    def EnsureStartScreen():
-        """Runs once before any task: get to a town (from whatever screen the game is on), then to the quest's start city."""
-        try:
-            GoToCapital(any_town=True)
-            if quest._START and CheckIf(ScreenShot(), "Inn"):
-                logger.info(_("前往任务的出发城市: {a}.".format(a=quest._START)))
-                TeleportFromCityToWorldLocation(quest._START, "input swipe 450 150 500 150")
-        except (RestartSignal, StopRequested):
-            raise
-        except Exception as e:
-            logger.error(_("检查起始画面出错, 已跳过: {a}".format(a=e)))
+    START_LOCATION_ATTEMPTS = 3 # Tries to reach the quest's start location from a town before the farm gives up.
+    def GoToQuestStartLocation():
+        """Runs once before any task: get to a town (from whatever screen the game is on), then to the quest's start location.
+        If that fails, go back to a town and start the whole sequence again; after the last attempt the farm stops with an error."""
+        for attempt in range(1, START_LOCATION_ATTEMPTS + 1):
+            if GlobalStopEvent.is_set():
+                raise StopRequested()
+            if not GoToCapital(any_town=True):
+                logger.error(_("没能回到城镇 (第{a}次).".format(a=attempt)))
+                continue
+            if not quest._START:
+                return
+            logger.info(_("前往任务的出发地点: {a}.".format(a=quest._START)))
+            TeleportFromCityToWorldLocation(quest._START, "input swipe 450 150 500 150")
+            return
+        raise RuntimeError(_("无法前往任务的出发地点 {a}, 已停止.".format(a=quest._START)))
     def GoToCapitalSafely():
         # A recovery that fails (e.g. templates missing for another game language) must not stop the farm.
         try:
@@ -2106,6 +2145,8 @@ def Factory():
                     RiseAgainReset(reason = "combat")
                     return IdentifyState()
                 if Press(CheckIf(screen, "sandman_recover")):
+                    return IdentifyState()
+                if Press(CheckIf(screen, "noProblem")):
                     return IdentifyState()
                 if (CheckIf(screen,"accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]])):
                     if (setting.ACTIVE_DIGGING):
@@ -4681,7 +4722,7 @@ def Factory():
             quest = LoadQuest(setting.FARM_TARGET)
             if quest:
                 runtimeContext._LAPTIME = time.time()
-                EnsureStartScreen()
+                RestartableSequenceExecution(lambda: GoToQuestStartLocation())
                 # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
                 if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
                     RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
