@@ -1524,6 +1524,13 @@ def Factory():
                 FindCoordsOrElseExecuteFallbackAndWait("daily/mission",[1,1],1)
         FindCoordsOrElseExecuteFallbackAndWait("Inn",["return","leave"],1)
 
+    def RestIntervalReached():
+        """True when the number of finished rounds is a multiple of REST_INTERVEL: 1 rests after every round,
+        0 never rests between rounds. The one place that decides the rest interval; the rest at the start of a
+        run is done by StateInn(force_rest=True), not by this."""
+        if setting.REST_INTERVEL <= 0:
+            return False
+        return runtimeContext._COUNTERDUNG % setting.REST_INTERVEL == 0
     def ShouldGetDailySupply():
         """是否到了领取补给的时间点."""
         if not setting.GET_DAILY_SUPPLY:
@@ -1578,12 +1585,17 @@ def Factory():
                         lambda: FindCoordsOrElseExecuteFallbackAndWait("Inn",["return","leave"],1)
                             )
 
+    def BeginRound():
+        """A new round starts. It is counted in _COUNTERDUNG only once a chest or a combat happens in it."""
+        runtimeContext._MEET_CHEST_OR_COMBAT = False
+    def MarkChestOrCombat():
+        """A chest or a combat happened: count the round the first time this is called in it."""
+        if not runtimeContext._MEET_CHEST_OR_COMBAT:
+            runtimeContext._MEET_CHEST_OR_COMBAT = True
+            runtimeContext._COUNTERDUNG += 1
     def DungeonCompletionCounter():
         nonlocal runtimeContext
-        # 如果发生了开箱或者战斗那么+1
-        if runtimeContext._MEET_CHEST_OR_COMBAT:
-            runtimeContext._MEET_CHEST_OR_COMBAT = False
-            runtimeContext._COUNTERDUNG+=1
+        BeginRound()
 
         if runtimeContext._LAPTIME!= 0:
             runtimeContext._TOTALTIME = runtimeContext._TOTALTIME + time.time() - runtimeContext._LAPTIME
@@ -1999,7 +2011,7 @@ def Factory():
                         (
                             setting.ACTIVE_REST and                         # 激活休息
                             runtimeContext._MEET_CHEST_OR_COMBAT and        # 遇到宝箱或战斗
-                            ((runtimeContext._COUNTERDUNG - 1) % (max(setting.REST_INTERVEL, 1)) == 0)  # 每隔 REST_INTERVEL 次触发
+                            RestIntervalReached()  # 每隔 REST_INTERVEL 次触发
                         )
                         or ShouldReassembleParty()                          # 定时重置队伍
                         or ShouldGetDailySupply()                           # 每日补给
@@ -2026,7 +2038,7 @@ def Factory():
                             (
                                 setting.ACTIVE_REST
                                 and runtimeContext._MEET_CHEST_OR_COMBAT
-                                and ((runtimeContext._COUNTERDUNG-1) % (max(setting.REST_INTERVEL,1)) == 0)
+                                and RestIntervalReached()
                             )
                             or ShouldReassembleParty()
                             or ShouldEmulatorRestart()
@@ -2043,7 +2055,7 @@ def Factory():
                         (
                             setting.ACTIVE_REST
                             and runtimeContext._MEET_CHEST_OR_COMBAT
-                            and ((runtimeContext._COUNTERDUNG-1) % (max(setting.REST_INTERVEL,1)) == 0)
+                            and RestIntervalReached()
                         )
                         or ShouldReassembleParty()
                         or ShouldGetDailySupply()
@@ -2354,7 +2366,8 @@ def Factory():
                 if SwapPartySlots(target_slot, cur_holder):
                     remaining[target_slot], remaining[cur_holder] = remaining[cur_holder], remaining[target_slot]
         return True
-    def StateInn():
+    def StateInn(force_rest=False):
+        """force_rest: rest regardless of the interval and of whether a fight or chest happened (the panel switch still applies)."""
         if ShouldReassembleParty():
             ReassembleParty()
             interval = max(setting.RE_ASSEMBLE_PARTY_INTERVAL, 1)
@@ -2363,11 +2376,11 @@ def Factory():
             GetDailySupply()
         if setting.ACTIVE_DAILY_MISSION:
             GetDailyMissionReward()
-        if not runtimeContext._MEET_CHEST_OR_COMBAT:
+        if not force_rest and not runtimeContext._MEET_CHEST_OR_COMBAT:
             logger.info(_("因为没有遇到战斗或宝箱, 跳过住宿."))
         elif not setting.ACTIVE_REST:
             logger.info(_("因为面板设置, 跳过住宿."))
-        elif ((runtimeContext._COUNTERDUNG-1) % (max(setting.REST_INTERVEL,1)) != 0):
+        elif not force_rest and not RestIntervalReached():
             logger.info(_("还有许多地下城要刷. 面具男, 现在还不能休息哦."))
         else:
             logger.info(_("休息时间到!"))
@@ -3092,7 +3105,7 @@ def Factory():
                         runtimeContext._COUNTERCHEST+=1
                         runtimeContext._RESUMERE_TRY_COUNTER = 0 # 完成宝箱后重置resume连点计数.
                         pendingChestEvent = False
-                        runtimeContext._MEET_CHEST_OR_COMBAT = True
+                        MarkChestOrCombat()
                         if setting.DO_CHEST_RECOVER:
                             logger.info(_("由于面板配置, 进行开启宝箱后恢复."))
                             shouldRecover = True
@@ -3103,7 +3116,7 @@ def Factory():
                         runtimeContext._COUNTERCOMBAT+=1
                         runtimeContext._RESUMERE_TRY_COUNTER = 0 # 完成战斗后重置resume连点计数.
                         pendingCombatEvent = False
-                        runtimeContext._MEET_CHEST_OR_COMBAT = True
+                        MarkChestOrCombat()
                         if (setting.DO_COMBAT_RECOVER):
                             logger.info(_("由于面板配置, 进行战后恢复."))
                             shouldRecover = True
@@ -3372,7 +3385,7 @@ def Factory():
                 raise StopRequested()
 
             starttime = time.time()
-            runtimeContext._COUNTERDUNG += 1
+            BeginRound()
             RestartableSequenceExecution(
                 lambda: resetBounty(target, chapter)
             )
@@ -3388,10 +3401,9 @@ def Factory():
                 # 而不是只按返回键空转直到"疑似卡死"又触发一次重启.
                 lambda:FindCoordsOrElseExecuteFallbackAndWait("Inn",["returntotown","returnText","leaveDung","return",[1,1]],2)
             )
-            if setting.ACTIVE_REST and ((runtimeContext._COUNTERDUNG-1) % (setting.REST_INTERVEL+1) == 0):
-                RestartableSequenceExecution(
-                    lambda:StateInn()
-                    )
+            RestartableSequenceExecution(
+                lambda:StateInn()
+                )
             RestartableSequenceExecution(
                 lambda:Press(FindCoordsOrElseExecuteFallbackAndWait("guildRequest",["guild","leaveDung","returntotown","returnText",[1,1]],1)),
                 lambda:Sleep(2),
@@ -3584,7 +3596,7 @@ def Factory():
                 while 1:
                     if GlobalStopEvent.is_set():
                         raise StopRequested()
-                    runtimeContext._COUNTERDUNG += 1
+                    BeginRound()
                     setting._SYSTEMAUTOCOMBAT = True
                     starttime = time.time()
                     logger.info(_("第一步: 诅咒之旅..."))
@@ -3706,7 +3718,7 @@ def Factory():
                                 logger.info(_("处理已完成的宝箱事件."))
                                 runtimeContext._COUNTERCHEST+=1
                                 pendingChestEvent = False
-                                runtimeContext._MEET_CHEST_OR_COMBAT = True
+                                MarkChestOrCombat()
                                 if setting.DO_CHEST_RECOVER:
                                     logger.info(_("由于面板配置, 进行开启宝箱后恢复."))
                                     shouldRecover = True
@@ -3716,7 +3728,7 @@ def Factory():
                                 logger.info(_("处理已完成的战斗事件."))
                                 runtimeContext._COUNTERCOMBAT+=1
                                 pendingCombatEvent = False
-                                runtimeContext._MEET_CHEST_OR_COMBAT = True
+                                MarkChestOrCombat()
                                 if setting.DO_COMBAT_RECOVER:
                                     logger.info(_("由于面板配置, 进行战后恢复."))
                                     shouldRecover = True
@@ -3793,7 +3805,7 @@ def Factory():
                             summary_events=dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {}),
                         )
                     runtimeContext._LAPTIME = time.time()
-                    runtimeContext._COUNTERDUNG+=1
+                    BeginRound()
 
                     RestartableSequenceExecution(
                         lambda: logger.info(_("第一步: 重置因果")),
@@ -3860,7 +3872,7 @@ def Factory():
                             summary_events=dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {}),
                         )
                     runtimeContext._LAPTIME = time.time()
-                    runtimeContext._COUNTERDUNG+=1
+                    BeginRound()
                     def resetKarmaStep():
                         Press(FindCoordsOrElseExecuteFallbackAndWait("cursedWheel",["ruins",[1,1]],1))
                         Press(FindCoordsOrElseExecuteFallbackAndWait("SSC/Leap",["specialRequest",[1,1]],1))
@@ -3944,7 +3956,7 @@ def Factory():
                             summary_events=dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {}),
                         )
                     runtimeContext._LAPTIME = time.time()
-                    runtimeContext._COUNTERDUNG+=1
+                    BeginRound()
 
                     quest._EOT = [
                         ["town", "EOT"],
@@ -3987,7 +3999,7 @@ def Factory():
                         raise StopRequested()
 
                     starttime = time.time()
-                    runtimeContext._COUNTERDUNG += 1
+                    BeginRound()
 
                     logger.info(_("第一步: 时空跳跃..."))
                     RestartableSequenceExecution(
@@ -4046,7 +4058,7 @@ def Factory():
                         raise StopRequested()
 
                     starttime = time.time()
-                    runtimeContext._COUNTERDUNG += 1
+                    BeginRound()
 
                     RestartableSequenceExecution(
                         lambda:Press(FindCoordsOrElseExecuteFallbackAndWait("guildRequest",["guild",[1,1]],1)),
@@ -4063,10 +4075,9 @@ def Factory():
                                     ])
                                   )
                     
-                    if ((runtimeContext._COUNTERDUNG-1) % (setting.REST_INTERVEL+1) == 0):
-                        RestartableSequenceExecution(
-                            lambda:StateInn()
-                            )
+                    RestartableSequenceExecution(
+                        lambda:StateInn()
+                        )
                     costtime = time.time()-starttime
                     runtimeContext._TOTALTIME = runtimeContext._TOTALTIME + costtime
                     logger.info(
@@ -4674,6 +4685,8 @@ def Factory():
                 # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
                 if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
                     RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
+                # Every task starts with a rest; later rests follow REST_INTERVEL.
+                RestartableSequenceExecution(lambda: StateInn(force_rest=True))
 
                 if quest._TYPE =="dungeon":
                     DungeonFarm()
