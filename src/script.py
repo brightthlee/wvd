@@ -4535,7 +4535,7 @@ def Factory():
                             summary_events=dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {}),
                         )
                         break
-            case "fishing" | "fishing-trout" | "fishing-catfish":
+            case "fishing":
                 start_time = time.time()
                 t = time.time()
                 total_time = 0
@@ -4543,13 +4543,22 @@ def Factory():
                 failed_fishing = 0
                 tick = 0
                 bait_swaps = 0 # consecutive bait swaps without a cast in between
-                # Water layer (metres, None = leave the setting alone) and the swipes back from the right edge
-                # before a cast (2 = middle towards the right, 1 = right side of the lake) for each target.
-                fishing_depth, back_swipes = {
-                    "fishing-trout": (10, 2),
-                    "fishing-catfish": (15, 1),
-                }.get(setting.FARM_TARGET, (None, 2))
-                depth_set = False
+                # What to fish for follows the bait in use (resources/database.json, fish.baitTarget).
+                # The water layer and the direction are drawn from the fish's ranges (fish.species) when a bait is read and kept
+                # until the next bait; the swipes before the cast and the seconds the cast button is held follow from the direction
+                # and the distance range (fish.cast).
+                FISH_DATA = DATABASE["fish"]
+                FISHING_CAST = FISH_DATA["cast"]
+                FISH_SPECIES = {species["id"]: species for species in FISH_DATA["species"]}
+                BAIT_NAME_TO_SETUP = tuple((bait["nameTemplate"], FISH_DATA["baitTarget"][bait_id])
+                                           for bait_id, bait in FISH_DATA["baits"].items() if bait.get("nameTemplate"))
+                BAIT_NAME_ROI = [[385, 712, 150, 68]] # The name of the selected bait in the change-tackle window, with a margin.
+                BAIT_NAME_MIN_SCORE = 0.9 # Names of the worms differ by one character, a wrong one still scores about 0.78.
+                BAIT_NAME_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the picture behind the name changes per bait.
+                fishing_setup = None # Id of the fish being fished for; None until a bait has been read.
+                bait_read = False # False again whenever the bait may have changed (swap, digging).
+                fishing_depth = back_swipes = cast_range = None # Drawn for the bait in use.
+                applied_depth = None # The water layer the game is set to; None when unknown.
                 first_pull_at = None
                 # Reeling is turning the finger clockwise around the knob of the reel control (centre 450,1245): 8 points
                 # of a circle, starting at the top.
@@ -4604,6 +4613,41 @@ def Factory():
                     Sleep(1)
                     Press([450, 1508])
                     Sleep(2)
+                def ReadBaitSetup():
+                    # Open the change-tackle window, read the name of the selected bait and close it. Returns the key of
+                    # fish.baitTarget for that bait (a fish id), None when the name is not one of the known baits.
+                    Press([516, 1529])
+                    Sleep(2)
+                    scn = ScreenShot()
+                    def textMask(image):
+                        return (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) > BAIT_NAME_TEXT_LEVEL).astype(np.uint8) * 255
+                    area = textMask(CutRoI(scn, BAIT_NAME_ROI))
+                    scores = [(float(cv2.matchTemplate(area, textMask(LoadTemplateImage(template)), cv2.TM_CCOEFF_NORMED).max()), name, template)
+                              for template, name in BAIT_NAME_TO_SETUP]
+                    score, name, template = max(scores)
+                    Press([450, 1388])
+                    Sleep(2)
+                    if score < BAIT_NAME_MIN_SCORE:
+                        logger.info("The selected bait is not a known one, keeping the current setup.")
+                        return None
+                    logger.info(f"Bait: {template.split('/')[-1]} -> fish for {name}.")
+                    return name
+                def DrawFishingSetup(fish_id):
+                    # Draw the water layer and the direction for a fish, and work out the cast seconds from its distance range.
+                    nonlocal fishing_depth, back_swipes, cast_range
+                    species = FISH_SPECIES[fish_id]
+                    directions = FISH_DATA["enums"]["direction"]
+                    depth = species["depths"][0]
+                    fishing_depth = random.randint(depth["min_m"], depth["max_m"])
+                    cells = {cell for span in species["directions"]
+                             for cell in directions[directions.index(span["from"]):directions.index(span["to"]) + 1]}
+                    candidates = [cell for cell in directions if cell in cells]
+                    direction = random.choice(candidates)
+                    back_swipes = FISHING_CAST["directionBackSwipes"][direction]
+                    distances = next(entry for entry in species["distances"] if entry["bait_size"] in (None, "normal"))["ranges"]
+                    ends = [FISHING_CAST["castSeconds"][end] for span in distances for end in (span["from"], span["to"])]
+                    cast_range = (min(low for low, high in ends), max(high for low, high in ends))
+                    logger.info(f"Fishing for {fish_id}: water layer {fishing_depth} m, direction {direction}, cast {cast_range[0]}-{cast_range[1]} s.")
                 def BobberGone(scn):
                     area = CutRoI(scn,[[250,500,400,600]])
                     return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(area)
@@ -4652,7 +4696,7 @@ def Factory():
                         RestartableSequenceExecution(
                             lambda: goToFishing()
                             )
-                        depth_set = False
+                        applied_depth = None
                         continue
 
                     if CheckIf(scn, "accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]]):
@@ -4665,10 +4709,20 @@ def Factory():
                         continue
 
                     if CheckIf(scn, "fishing/cast"):
-                        if fishing_depth and not depth_set:
+                        if not bait_read:
+                            # Before the first cast, and after the bait changed: read the bait.
+                            fish_id = ReadBaitSetup()
+                            bait_read = True
+                            if fish_id is None and fishing_setup is None:
+                                fish_id = FISH_DATA["defaultTarget"] # Unknown bait on the very first look.
+                            if fish_id is not None:
+                                fishing_setup = fish_id
+                                DrawFishingSetup(fish_id)
+                            continue
+                        if applied_depth != fishing_depth:
                             logger.info(f"设置水层: {fishing_depth}m.")
                             SetFishingDepth(fishing_depth)
-                            depth_set = True
+                            applied_depth = fishing_depth
                             continue
                         if CheckIf(scn,"fishing/nobait",[[530,1469,120,120]]):
                             def _baitScore(name):
@@ -4687,6 +4741,7 @@ def Factory():
                                     # Another bait may still be held: open the tackle window (tap the bait icon at the
                                     # bottom of the fishing screen), pick the first bait slot and close the window.
                                     bait_swaps += 1
+                                    bait_read = False
                                     logger.info("尝试在更换钓具里换一种鱼饵.")
                                     Press([516, 1529])
                                     Sleep(2)
@@ -4710,19 +4765,20 @@ def Factory():
                                             )
                                         break
                                     logger.info("Worms dug, back to fishing.")
+                                    bait_read = False
                                     RestartableSequenceExecution(
                                         lambda: walkToFishSpot(continuing=True)
                                         )
                                     bait_swaps = 0
                                 continue
 
-                        for i in range(5):
+                        for i in range(FISHING_CAST["edgeSwipes"]):
                             DeviceShell(f"input swipe 50 1200 850 1200 100")
-                        # Five swipes reach the right edge of the view; back_swipes picks the cast direction.
+                        # The edge swipes reach the right edge of the view; back_swipes picks the cast direction.
                         for i in range(back_swipes):
                             DeviceShell(f"input swipe 850 1200 50 1200 100")
                         Sleep(1)
-                        cast_seconds = random.uniform(2, 4)
+                        cast_seconds = random.uniform(*cast_range)
                         logger.info(f"Casting, holding {cast_seconds:.1f} s.")
                         bait_swaps = 0
                         DeviceShell(f"input swipe 400 1200 450 1250 {int(cast_seconds * 1000)}")
@@ -4787,37 +4843,26 @@ def Factory():
 
                     if Fishing_IsReeling(scn):
                         first_pull_at = None
-                        stop_turning, hold_still, turn_errors = threading.Event(), threading.Event(), []
-                        def turn_finger():
-                            try:
-                                while not stop_turning.is_set():
-                                    for x, y in reel_circle:
-                                        while hold_still.is_set() and not stop_turning.is_set():
-                                            time.sleep(0.05)
-                                        if stop_turning.is_set():
-                                            break
-                                        DeviceShell(f"input motionevent MOVE {x} {y}")
-                            except Exception as e:
-                                turn_errors.append(e)
+                        # Reel in bursts of three circles, then hold the finger still and look at the tension: go on only
+                        # when the rod is not bent into strong tension, otherwise keep holding until it eases.
+                        REEL_CIRCLES_PER_BURST = 3
                         DeviceShell(f"input motionevent DOWN {reel_circle[0][0]} {reel_circle[0][1]}")
-                        finger = threading.Thread(target=turn_finger, daemon=True)
-                        finger.start()
                         reel_started = time.time()
-                        while time.time() - reel_started < 120 and not GlobalStopEvent.is_set() and not turn_errors:
-                            scn = ScreenShot()
+                        while time.time() - reel_started < 120 and not GlobalStopEvent.is_set():
+                            for underscore in range(REEL_CIRCLES_PER_BURST):
+                                for x, y in reel_circle:
+                                    DeviceShell(f"input motionevent MOVE {x} {y}")
+                            while time.time() - reel_started < 120 and not GlobalStopEvent.is_set():
+                                scn = ScreenShot()
+                                if not Fishing_IsReeling(scn):
+                                    break
+                                rod_tip_y = Fishing_RodTipY(scn)
+                                logger.debug(f"Rod tip height: {rod_tip_y}")
+                                if rod_tip_y is None or rod_tip_y >= ROD_TOO_BENT_TIP_Y:
+                                    break
                             if not Fishing_IsReeling(scn):
                                 break
-                            rod_tip_y = Fishing_RodTipY(scn)
-                            logger.debug(f"Rod tip height: {rod_tip_y}")
-                            if rod_tip_y is not None and rod_tip_y < ROD_TOO_BENT_TIP_Y:
-                                hold_still.set()
-                            else:
-                                hold_still.clear()
-                        stop_turning.set()
-                        finger.join()
                         DeviceShell(f"input motionevent UP {reel_circle[0][0]} {reel_circle[0][1]}")
-                        if turn_errors:
-                            raise turn_errors[0]
                         continue
 
                     Sleep(1)

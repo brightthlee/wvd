@@ -622,7 +622,10 @@ def Fishing_IsReeling(screenshot):
     yy, xx = np.ogrid[:gray.shape[0], :gray.shape[1]]
     dist = np.hypot(xx - 450, yy - 1245)
     return bool(gray[dist < 50].mean() > 90 and gray[(dist > 75) & (dist < 105)].mean() < 45)
-ROD_TOO_BENT_TIP_Y = 100 # While reeling, a rod tip above this row means the rod is bent so far that the line is under too much tension.
+# While reeling, a rod tip above this row means the rod is bent so far that the line is under too much tension. Measured on
+# the reeling screen (900x1600): relaxed about 395, weak tension about 125, medium about 115, strong about 10 (the rod arches
+# over the top). 60 is the point between medium and strong, leaning to strong, so the reel only stops when it really is strong.
+ROD_TOO_BENT_TIP_Y = 60
 def Fishing_RodTipY(screenshot):
     """Row of the fishing rod tip on the reeling screen (900x1600), or None when the rod cannot be followed.
     The rod is followed upward from the reel handle (row 1080) as the right-most bright run, one row at a time and never
