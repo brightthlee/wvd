@@ -2420,6 +2420,8 @@ def Factory():
             GetDailySupply()
         if setting.ACTIVE_DAILY_MISSION:
             GetDailyMissionReward()
+        # The party is in town here, before the rest: after it the inn screen is still fading out when the town is checked.
+        StateDispatchSafely()
         if not force_rest and not runtimeContext._MEET_CHEST_OR_COMBAT:
             logger.info(_("因为没有遇到战斗或宝箱, 跳过住宿."))
         elif not setting.ACTIVE_REST:
@@ -2505,6 +2507,7 @@ def Factory():
             return 0
 
         Press(DISPATCH_MENU_BUTTON)
+        Sleep(3)
         sent = 0
         for underscore in range(10): # One report per round; ten is far more than there are dispatch slots.
             name, pos = DispatchWaitFor(["dispatch/Redispatch", "dispatch/RequestList"], 60)
@@ -2531,6 +2534,15 @@ def Factory():
             logger.error(_("派遣处理完后没有回到城镇."))
         logger.info(_("派遣检查结束, 共重新派遣{a}批.".format(a=sent)))
         return sent
+    def StateDispatchSafely():
+        # Dispatch is a side task: a failure in it (e.g. templates missing for another game language)
+        # must not stop the farm.
+        try:
+            StateDispatch()
+        except (RestartSignal, StopRequested):
+            raise
+        except Exception as e:
+            logger.error(f"Dispatch module failed, skipped: {e}")
     SHOP_MENU_EXIT = [745, 1000] # "Leave" entry of the shop menu.
     SHOP_MENU_BUY_ROI = [[700, 648, 80, 36]] # The "Buy" entry of the shop menu; the same word is also a button elsewhere.
     SHOP_LIST_BACK = [150, 1525]
@@ -3653,18 +3665,6 @@ def Factory():
                         continue
                     RestartableSequenceExecution(
                         lambda:StateInn()
-                        )
-                    def _dispatchSafely():
-                        # Dispatch is a side task: a failure in it (e.g. templates missing for another game language)
-                        # must not stop the farm.
-                        try:
-                            StateDispatch()
-                        except (RestartSignal, StopRequested):
-                            raise
-                        except Exception as e:
-                            logger.error(_("派遣模块出错, 已跳过: {a}".format(a=e)))
-                    RestartableSequenceExecution(
-                        lambda:_dispatchSafely()
                         )
                     state = State.EoT
                 case State.EoT:
