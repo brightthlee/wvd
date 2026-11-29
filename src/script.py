@@ -817,12 +817,18 @@ def Factory():
 
                 Sleep(1)
 
+    # Templates that look the same on several screens, searched in the one place where the screen we want has them. Used
+    # when a call gives no region of its own. worldmapflag is the X of the world map (bottom right); the party window has
+    # the same X at the bottom left and used to be taken for the world map.
+    TEMPLATE_DEFAULT_ROI = {"worldmapflag": [[700, 1400, 200, 200]]}
     def _check(screenImage, template, roi = None, outputMatchResult = False, shortPathOfTarget = None):
         screenshot = screenImage.copy()
         if (screenshot is None) or (screenshot.size == 0) or (bool(np.all(screenshot == screenshot[0, 0]))):
             logger.debug(_("截图数据无效"))
             return None, 0
         pos = None
+        if not roi and shortPathOfTarget in TEMPLATE_DEFAULT_ROI:
+            roi = TEMPLATE_DEFAULT_ROI[shortPathOfTarget]
         search_area = CutRoI(screenshot, roi)
         try:
             result = cv2.matchTemplate(search_area, template, cv2.TM_CCOEFF_NORMED)
