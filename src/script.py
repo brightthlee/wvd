@@ -72,6 +72,7 @@ CONFIG_VAR_LIST = [
             ["TEMPLATE",   "ACTIVE_BEAUTIFUL_ORE",                  tk.BooleanVar, False],
             ["TEMPLATE",   "ACTIVE_FISHING",                        tk.BooleanVar, False],
             ["TEMPLATE",   "ACTIVE_DIG_WORMS",                      tk.BooleanVar, False],
+            ["TEMPLATE",   "SKIP_QUEST_START_ROUTINE",              tk.BooleanVar, False], # Start every quest from the screen the game is on: skip the trip to the start city, the party baseline and the first rest.
             ["TEMPLATE",   "BAIT_BUY_PLAN",                         list,          []], # Baits to buy in town: [{"bait": id, "percent": n}], empty: two thirds garlic paste, one third red worms.
             ["TEMPLATE",   "DIG_WORMS_ROUNDS",                      tk.IntVar,     -1], # Dig rounds per quest run: 0 none, -1 until no worm can be dug.
             ["TEMPLATE",   "ACTIVE_DIGGING",                        tk.BooleanVar, False],
@@ -4714,7 +4715,7 @@ def Factory():
             quest = LoadQuest(setting.FARM_TARGET)
             if quest:
                 runtimeContext._LAPTIME = time.time()
-                if not quest._SKIP_QUEST_START_ROUTINE:
+                if not (quest._SKIP_QUEST_START_ROUTINE or setting.SKIP_QUEST_START_ROUTINE):
                     RestartableSequenceExecution(lambda: GoToQuestStartLocation())
                     # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
                     if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
