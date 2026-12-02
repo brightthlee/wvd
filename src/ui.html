@@ -242,6 +242,7 @@
 
   .inline-num{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#5a6579}
   .inline-num input{width:54px;text-align:center;height:32px}
+  .inline-num input.bait-percent{width:80px} /* wide enough to show three digits next to the spin buttons */
 
   /* 战斗方案表格 */
   .plan-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:11.5px}
@@ -1104,6 +1105,31 @@
                 <button class="btn btn-danger-soft btn-sm" id="clearTaskSpecific">清除</button>
               </div>
             </div>
+          </div>
+
+          <div class="card hidden" id="fishingCard">
+            <div class="card-head">
+              <div class="card-title">钓鱼</div>
+              <div class="card-sub">仅在任务为钓鱼时显示</div>
+            </div>
+            <div class="row">
+              <div class="label">鱼饵用完时自动挖蚯蚓</div>
+              <div class="control"><label class="switch"><input type="checkbox" id="digWorms" data-config="ACTIVE_DIG_WORMS"><span class="track"></span></label></div>
+            </div>
+            <div class="row">
+              <div class="label">挖蚯蚓轮数
+                <small>整趟任务共挖几轮（两个挖点各走一次为一轮）：0 不挖，-1 挖到没有为止。</small>
+              </div>
+              <div class="control"><span class="inline-num"><input type="number" id="digWormsRounds" data-config="DIG_WORMS_ROUNDS" data-numeric="1" min="-1"> 轮</span></div>
+            </div>
+            <div class="row">
+              <div class="label">进城补饵的比例
+                <small>按百分比买各种饵，合计须为 100；不设置时买 2/3 蒜味练饵、1/3 红蚯蚓。</small>
+              </div>
+              <div class="control"><button class="btn btn-ghost btn-sm" id="baitPlanAdd">新增一列</button></div>
+            </div>
+            <div id="baitPlanRows"></div>
+            <div class="hint hidden" id="baitPlanWarn"><span></span></div>
           </div>
 
           <!-- 视情况追加：官网宝石 / 灵庙刷新 / 版本更新 -->
@@ -2037,6 +2063,9 @@
     ACTIVE_DIGGING: (v) => { const el = $("#zeroDigging"); if (el) el.checked = !!v; },
     ACTIVE_BEG_MONEY: (v) => { const el = $("#zeroBegMoney"); if (el) el.checked = !!v; },
     ACTIVE_FISHING: (v) => { const el = $("#zeroFishing"); if (el) el.checked = !!v; },
+    ACTIVE_DIG_WORMS: (v) => { const el = $("#digWorms"); if (el) el.checked = !!v; },
+    DIG_WORMS_ROUNDS: (v) => { const el = $("#digWormsRounds"); if (el) el.value = v == null ? -1 : v; },
+    BAIT_BUY_PLAN: (v) => renderBaitPlan(v),
     ACTIVE_TRIUMPH: (v) => { const el = $("#storyTriumph"); if (el) el.checked = !!v; },
     ACTIVE_BEAUTIFUL_ORE: (v) => { const el = $("#storyOre"); if (el) el.checked = !!v; },
     ACTIVE_CSC: (v) => { const el = $("#storyCsc"); if (el) el.checked = !!v; },
@@ -2126,6 +2155,99 @@
     // 从战斗页启用任务定制配置时, 目标页的开关也要同步.
     const toggle = $("#taskSpecificToggle");
     if (toggle) toggle.checked = on;
+  }
+
+  // 补饵比例表: 每列一种饵 + 百分比, 改动即保存 (BAIT_BUY_PLAN: [{bait, percent}]).
+  function readBaitPlan() {
+    return $$("#baitPlanRows .row").map((row) => ({
+      bait: row.querySelector("select").value,
+      percent: parseInt(row.querySelector("input").value || "0", 10) || 0,
+    }));
+  }
+  function updateBaitPlanControls() {
+    const plan = readBaitPlan();
+    const shopBaits = (state && state.shopBaits) || [];
+    const add = $("#baitPlanAdd");
+    if (add) add.disabled = plan.length >= shopBaits.length;
+    const total = plan.reduce((sum, item) => sum + item.percent, 0);
+    const warn = $("#baitPlanWarn");
+    if (warn) {
+      warn.classList.toggle("hidden", !plan.length || total === 100);
+      warn.querySelector("span").textContent = t("合计 %s %，不是 100，补饵时会按比例换算。", total);
+    }
+    // 每个下拉框只列出还没选过的饵 (加上自己当前选的).
+    $$("#baitPlanRows .row select").forEach((select) => {
+      Array.from(select.options).forEach((o) => {
+        o.hidden = o.value !== select.value && plan.some((item) => item.bait === o.value);
+      });
+    });
+  }
+  async function saveBaitPlan() {
+    updateBaitPlanControls();
+    const st = await call("save", { BAIT_BUY_PLAN: readBaitPlan() });
+    if (st && st.ok) applyState(st);
+  }
+  function addBaitPlanRow(bait, percent) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const labelEl = document.createElement("div");
+    labelEl.className = "label";
+    const select = document.createElement("select");
+    select.className = "w-md";
+    ((state && state.shopBaits) || []).forEach((item) => {
+      const o = document.createElement("option");
+      o.value = item.id;
+      o.textContent = item.name;
+      select.appendChild(o);
+    });
+    select.value = bait;
+    labelEl.appendChild(select);
+    const control = document.createElement("div");
+    control.className = "control";
+    const num = document.createElement("span");
+    num.className = "inline-num";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.className = "bait-percent";
+    input.min = "0";
+    input.max = "100";
+    input.value = percent;
+    num.appendChild(input);
+    num.appendChild(document.createTextNode(" %"));
+    const del = document.createElement("button");
+    del.className = "btn btn-ghost btn-sm";
+    del.textContent = "×";
+    select.addEventListener("change", saveBaitPlan);
+    input.addEventListener("change", saveBaitPlan);
+    del.addEventListener("click", () => { $("#baitPlanRows").removeChild(row); saveBaitPlan(); });
+    control.appendChild(num);
+    control.appendChild(del);
+    row.appendChild(labelEl);
+    row.appendChild(control);
+    $("#baitPlanRows").appendChild(row);
+  }
+  function renderBaitPlan(plan) {
+    const rows = $("#baitPlanRows");
+    if (!rows) return;
+    plan = Array.isArray(plan) ? plan : [];
+    // 保存后服务端会把同样的内容送回来; 一样就不重画, 免得输入框丢失焦点.
+    if (JSON.stringify(plan) === JSON.stringify(readBaitPlan())) { updateBaitPlanControls(); return; }
+    rows.textContent = "";
+    plan.forEach((item) => addBaitPlanRow(item.bait, item.percent));
+    updateBaitPlanControls();
+  }
+  function onBaitPlanAdd() {
+    const used = readBaitPlan().map((item) => item.bait);
+    const free = ((state && state.shopBaits) || []).find((item) => !used.includes(item.id));
+    if (!free) return;
+    addBaitPlanRow(free.id, 0);
+    saveBaitPlan();
+  }
+
+  // 钓鱼设置只在当前任务是钓鱼时显示.
+  function updateFishingCard() {
+    const card = $("#fishingCard");
+    if (card) card.classList.toggle("hidden", !(state && state.targetId === "fishing"));
   }
 
   /* ================= 目标选择 ================= */
@@ -2973,13 +3095,14 @@
     if (!state) state = {};
     ["values", "targetText", "targetId", "category", "taskSpecific", "taskPoints",
       "plans", "options", "daily", "update", "running", "startedAt", "version", "url",
-      "autoGroupName", "customStrategy", "categories", "languages", "stopAfter"].forEach((key) => {
+      "autoGroupName", "customStrategy", "categories", "languages", "stopAfter", "shopBaits"].forEach((key) => {
       if (Object.prototype.hasOwnProperty.call(st, key)) state[key] = st[key];
     });
     if (!state.options && st.options) state.options = st.options;
     applyValues(state.values || {});
     updateHeader();
     updateTaskBadge();
+    updateFishingCard();
     renderCombat();
     updateDaily(state.daily);
     updatePlansCount();
@@ -3087,6 +3210,9 @@
       const st = await call("save", { [key]: value });
       if (st && st.ok) applyState(st);
     });
+
+    const baitPlanAdd = $("#baitPlanAdd");
+    if (baitPlanAdd) baitPlanAdd.addEventListener("click", onBaitPlanAdd);
 
     // 设备
     const chooseEmu = $("#chooseEmuPath");

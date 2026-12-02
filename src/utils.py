@@ -657,20 +657,25 @@ def Fishing_IsReeling(screenshot):
 # the reeling screen (900x1600): relaxed about 395, weak tension about 125, medium about 115, strong about 10 (the rod arches
 # over the top). 60 is the point between medium and strong, leaning to strong, so the reel only stops when it really is strong.
 ROD_TOO_BENT_TIP_Y = 60
+ROD_MIN_CLIMB = 100 # A traced line shorter than this is not the rod.
 def Fishing_RodTipY(screenshot):
     """Row of the fishing rod tip on the reeling screen (900x1600), or None when the rod cannot be followed.
-    The rod is followed upward from the reel handle (row 1080) as the right-most bright run, one row at a time and never
-    more than 14 pixels away from the row below. The more the rod bends the higher its tip goes (about 300 when it is
-    relaxed, near 0 when it arches over the top of the screen)."""
+    The rod is followed upward from the reel handle as the right-most bright run, one row at a time and never more than
+    14 pixels away from the row below. The more the rod bends the higher its tip goes (about 300 when it is relaxed,
+    near 0 when it arches over the top of the screen). The rod grip at the bottom is dark, so the rod is looked for from
+    row 1076 upward until a bright run shows on the right; a trace that does not climb at least ROD_MIN_CLIMB rows is
+    not the rod (it is hidden or outside the screen, which only happens when it is bent hard) and reads None."""
     gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY).astype(np.int16)
-    base_row = gray[1079:1082].max(axis=0)
-    base_row[:520] = 0
-    base_xs = np.where(base_row > 85)[0]
-    if len(base_xs) == 0:
+    x = start_y = None
+    for y in range(1076, 880, -4):
+        base_xs = np.where(gray[y-1:y+2, 700:900].max(axis=0) > 85)[0]
+        if len(base_xs) >= 5:
+            x, start_y = 700 + float(base_xs[-1]), y
+            break
+    if x is None:
         return None
-    x = float(base_xs[-1])
-    tip_y, lost = 1080, 0
-    for y in range(1076, 0, -4):
+    tip_y, lost = start_y, 0
+    for y in range(start_y - 4, 0, -4):
         lo, hi = int(max(x - 14, 0)), int(min(x + 14, 899))
         bright = np.where(gray[y-1:y+2, lo:hi+1].max(axis=0) > 85)[0]
         if len(bright) == 0:
@@ -681,6 +686,8 @@ def Fishing_RodTipY(screenshot):
         lost = 0
         x = lo + float(np.mean(bright))
         tip_y = y
+    if start_y - tip_y < ROD_MIN_CLIMB:
+        return None
     return tip_y
 def Fishing_DetectBobber(screenshot):
     t = loadShapeTemplate("fishing/bobber")
@@ -728,10 +735,14 @@ def Fishing_DetectBobber(screenshot):
             for d in final], marked
 
 BOBBER_MIN_COLOR_PIXELS = 5 # Water is blue, so this many non-blue pixels in the bobber area mean something is still floating there.
-def Fishing_BobberVisible(screenshot):
-    # The shape detector above misses a small or far bobber (its top is green there); a bite sinks it completely, so no colour is left.
+def Fishing_BobberColorPixels(screenshot):
+    # How much of the bobber shows: coloured pixels. It falls while the bobber sinks and is about zero once it is under.
     b, g, r = (screenshot[:, :, i].astype(np.int16) for i in range(3))
     warm = np.maximum(r, g)
-    return int(((warm > b + 15) & (warm > 60)).sum()) >= BOBBER_MIN_COLOR_PIXELS
+    return int(((warm > b + 15) & (warm > 60)).sum())
+
+def Fishing_BobberVisible(screenshot):
+    # The shape detector above misses a small or far bobber (its top is green there); a bite sinks it completely, so no colour is left.
+    return Fishing_BobberColorPixels(screenshot) >= BOBBER_MIN_COLOR_PIXELS
 
 # EOF

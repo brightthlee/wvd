@@ -964,6 +964,19 @@ class ConfigPanelApp:
         self.values["STRATEGY"] = self.values.get("STRATEGY") or []
         if not isinstance(self.values["STRATEGY"], list):
             self.values["STRATEGY"] = []
+        self.values["BAIT_BUY_PLAN"] = self._normalize_bait_plan(self.values.get("BAIT_BUY_PLAN"))
+
+    @staticmethod
+    def _normalize_bait_plan(value):
+        """The restock table as a list of {"bait": id, "percent": n}: rows without a bait id are dropped and a bait
+        appears once (its first row counts)."""
+        result, seen = [], set()
+        for entry in (value if isinstance(value, list) else []):
+            if not isinstance(entry, dict) or not entry.get("bait") or entry["bait"] in seen:
+                continue
+            seen.add(entry["bait"])
+            result.append({"bait": str(entry["bait"]), "percent": _to_int(entry.get("percent"), 0)})
+        return result
 
     @staticmethod
     def _coerce(var_type, value, default):
@@ -1191,6 +1204,10 @@ class ConfigPanelApp:
                 for cat, items in DUNGEON_TARGETS.items()
             ]
             snap["languages"] = [{"value": v, "label": label} for v, label in self.LANGUAGES]
+            # Baits the item shop sells (fish.baits.*.shopTemplate in database.json): the choices of the restock table.
+            snap["shopBaits"] = [{"id": bait_id, "name": bait.get("zh_TW") or bait_id}
+                                 for bait_id, bait in DATABASE.get("fish", {}).get("baits", {}).items()
+                                 if bait.get("shopTemplate")]
             snap["autoGroupName"] = _(self.FULL_AUTO)
             snap["customStrategy"] = _(self.CUSTOM_STRATEGY)
             snap["canonSkills"] = [_(c) for c in self.SKILL_CANON]

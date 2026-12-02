@@ -1,11 +1,15 @@
 
 from ppadb.client import Client as AdbClient
 from utils import *
+from fishing import RunFishing
+from types import SimpleNamespace
 from enum import Enum
 import os
 import shutil
 import subprocess
 import math
+import re
+from collections import deque
 import threading
 import random
 from threading import Thread,Event
@@ -67,6 +71,9 @@ CONFIG_VAR_LIST = [
             ["TEMPLATE",   "ACTIVE_TRIUMPH",                        tk.BooleanVar, False],
             ["TEMPLATE",   "ACTIVE_BEAUTIFUL_ORE",                  tk.BooleanVar, False],
             ["TEMPLATE",   "ACTIVE_FISHING",                        tk.BooleanVar, False],
+            ["TEMPLATE",   "ACTIVE_DIG_WORMS",                      tk.BooleanVar, False],
+            ["TEMPLATE",   "BAIT_BUY_PLAN",                         list,          []], # Baits to buy in town: [{"bait": id, "percent": n}], empty: two thirds garlic paste, one third red worms.
+            ["TEMPLATE",   "DIG_WORMS_ROUNDS",                      tk.IntVar,     -1], # Dig rounds per quest run: 0 none, -1 until no worm can be dug.
             ["TEMPLATE",   "ACTIVE_DIGGING",                        tk.BooleanVar, False],
             ["TEMPLATE",   "ACTIVE_BEG_MONEY",                      tk.BooleanVar, False],
             ["TEMPLATE",   "MAX_TRY_LIMIT",                         tk.IntVar,     25],
@@ -158,6 +165,7 @@ class FarmQuest:
     _RTT = None # Return To Town, 回程时执行的流程
     _START = None # The city the quest starts from (a City_* world-map template); every quest sets it.
     _TIPS = None
+    _SKIP_QUEST_START_ROUTINE = False # Start from the screen the game is on: skip the trip to the start city, the party baseline and the first rest (for a quest that handles its own start screens, such as fishing).
     _KEEP_PROGRESS = False # Keep the remaining targets when the game is restarted inside the dungeon, instead of starting the target list over (for long multi-floor quests).
     _NOROUTE_DONE = False # When a position target is clicked and the game reports "route cannot be found", treat that target as done (for cells that cannot be stood on, such as teleporters).
     _RTT_ALWAYS = False # Return to town whenever the world map shows up after leaving the dungeon, ignoring the rest interval (for quests whose every lap starts in town).
@@ -2551,10 +2559,44 @@ def Factory():
     SHOP_MENU_BUY_ROI = [[700, 648, 80, 36]] # The "Buy" entry of the shop menu; the same word is also a button elsewhere.
     SHOP_LIST_BACK = [150, 1525]
     SHOP_LIST_SWIPE = "input swipe 240 900 240 300 400" # Drags the item list up by several entries.
-    SHOP_LAST_ITEM = [240, 920] # The bottom entry of the list once it is scrolled to its end.
+    SHOP_LIST_MAX_SWIPES = 30 # Most swipes to reach the end of the item list.
+    SHOP_LIST_STILL_DIFF = 1.5 # Mean gray change of the list area under which the list counts as not moving.
     SHOP_PLUS = [551, 1360]
     SHOP_BUY_BUTTON = [447, 1515]
-    SHOP_BAIT_STACK = 50 # How many baits the bait box holds.
+    SHOP_BAIT_STACK = 70 # How many baits the bait box holds when the count cannot be read from the screen (it grew from 50 to 70).
+    SHOP_LIST_ROI = [[40, 300, 420, 700]] # The item list of the buy screen (the description to its right is left out).
+    SHOP_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the row behind a name is dark, or orange when selected.
+    SHOP_ITEM_MIN_SCORE = 0.8
+    def FindShopItem(scn, template):
+        """The position of the list entry whose name matches the template (white text compared, not the background of the
+        row); None when that entry is not on screen."""
+        def textMask(image):
+            return (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) > SHOP_TEXT_LEVEL).astype(np.uint8) * 255
+        name = LoadTemplateImage(template)
+        result = cv2.matchTemplate(textMask(CutRoI(scn, SHOP_LIST_ROI)), textMask(name), cv2.TM_CCOEFF_NORMED)
+        underscore, score, underscore, location = cv2.minMaxLoc(result)
+        if score < SHOP_ITEM_MIN_SCORE:
+            return None
+        return [SHOP_LIST_ROI[0][0] + location[0] + name.shape[1] // 2, SHOP_LIST_ROI[0][1] + location[1] + name.shape[0] // 2]
+    SHOP_CONFIRM_CANCEL = [450, 1498] # "Cancel" of the purchase confirmation.
+    SHOP_BOX_COUNT_ROI = [[300, 1290, 300, 50]] # The "put into bait box (N/50)" button of the purchase confirmation.
+    def ReadBaitBoxCount(scn):
+        """(held, capacity) of the bait box, read from "put into bait box (N/M)"; (None, None) when it cannot be read."""
+        try:
+            import pytesseract
+            x, y, w, h = SHOP_BOX_COUNT_ROI[0]
+            gray = cv2.cvtColor(scn[y:y+h, x:x+w], cv2.COLOR_BGR2GRAY)
+            gray = cv2.resize(gray, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+            text = pytesseract.image_to_string(gray, config="--psm 7 -c tessedit_char_whitelist=0123456789/")
+            found = re.search(r"(\d+)\s*/\s*(\d+)", text)
+            held, capacity = (int(found.group(1)), int(found.group(2))) if found else (None, None)
+            logger.info(f"Bait box count read as {text.strip()!r} -> {held} of {capacity}")
+            if held is None or not 10 <= capacity <= 300 or not 0 <= held <= capacity:
+                return None, None
+            return held, capacity
+        except Exception as e:
+            logger.error(f"Reading the bait box count failed: {e}")
+            return None, None
     def ShopBackToTown():
         """Leave the shop screens until the town is on screen again. Returns True when it is."""
         for underscore in range(8):
@@ -2591,26 +2633,97 @@ def Factory():
             ShopBackToTown()
             return False
         Sleep(1)
-        # The baits sit at the end of the list, sorted by price: scroll to the end and take the last entry.
-        for underscore in range(6):
+        # The baits sit at the end of the list, sorted by price: scroll until the list stops moving (the list grows with
+        # the items on sale, so a fixed number of swipes can stop short) and take the last entry.
+        def ListView():
+            return cv2.resize(cv2.cvtColor(ScreenShot()[300:1000, 0:450], cv2.COLOR_BGR2GRAY), (45, 70)).astype(int)
+        view = ListView()
+        for underscore in range(SHOP_LIST_MAX_SWIPES):
             DeviceShell(SHOP_LIST_SWIPE)
-            Sleep(0.5)
+            Sleep(0.8)
+            after = ListView()
+            if float(np.abs(after - view).mean()) < SHOP_LIST_STILL_DIFF:
+                break
+            view = after
+        else:
+            logger.info("Restock bait: the list kept moving after the most swipes, taking the entry at the bottom anyway.")
         Sleep(1)
-        Press(SHOP_LAST_ITEM)
-        Sleep(1)
-        for underscore in range(SHOP_BAIT_STACK - 1):
-            Press(SHOP_PLUS)
-        Sleep(1)
-        Press(SHOP_BUY_BUTTON)
-        name, pos = DispatchWaitFor(["shop/ToBaitBox"], 10)
-        bought = name is not None
-        if bought:
+        # The entries are found by their names (images), not by where they happen to sit in the list.
+        def SelectShopItem(template):
+            pos = FindShopItem(ScreenShot(), template)
+            if pos is None:
+                logger.info(f"Restock bait: {template} is not on the screen.")
+                return False
+            Press(pos)
+            Sleep(1)
+            return True
+        def BuySelected(count):
+            """Buys count of the selected entry and puts it into the bait box. Returns True when it went through."""
+            for underscore in range(count - 1):
+                Press(SHOP_PLUS)
+            Sleep(1)
+            Press(SHOP_BUY_BUTTON)
+            name, pos = DispatchWaitFor(["shop/ToBaitBox"], 10)
+            if name is None:
+                logger.info("Restock bait: no bait box option appeared, the purchase did not go through.")
+                return False
             Press(pos)
             Sleep(2)
+            return True
+        # Which baits to buy and in what shares: setting.BAIT_BUY_PLAN (the fishing settings), else two thirds garlic paste
+        # (salmon, eel: the dearer fish) and one third red worms (trout). Only baits the shop lists (fish.baits.*.shopTemplate).
+        shop_baits = {bait_id: bait for bait_id, bait in DATABASE["fish"]["baits"].items() if bait.get("shopTemplate")}
+        plan = []
+        for entry in (setting.BAIT_BUY_PLAN or []):
+            percent = entry.get("percent") if isinstance(entry.get("percent"), int) else 0
+            if entry.get("bait") in shop_baits and percent > 0:
+                plan.append((entry["bait"], percent))
+        if not plan:
+            plan = [("garlic_infused_paste", 67), ("red_wiggler", 33)]
+        if sum(percent for bait_id, percent in plan) != 100:
+            logger.info(f"Restock bait: the shares add up to {sum(percent for bait_id, percent in plan)} %, not 100 %, they are scaled.")
+        # The bait box takes SHOP_BAIT_STACK in all and the shop only shows what it holds at the purchase confirmation
+        # ("put into bait box (N/M)"). Open the confirmation with the first bait of the plan, read N and M, cancel, then buy
+        # what fits.
+        if not SelectShopItem(shop_baits[plan[0][0]]["shopTemplate"]):
+            ShopBackToTown()
+            return False
+        Press(SHOP_BUY_BUTTON)
+        name, pos = DispatchWaitFor(["shop/ToBaitBox"], 10)
+        if name is None:
+            logger.info("Restock bait: no confirmation appeared, giving up.")
+            ShopBackToTown()
+            return False
+        held, capacity = ReadBaitBoxCount(ScreenShot())
+        if held is None:
+            logger.info("Restock bait: could not read the bait box count, buying a full stack.")
+            held, capacity = 0, SHOP_BAIT_STACK
+        room = capacity - held
+        # Each bait gets the whole numbers between its share's end and the end of the shares before it, so the counts add up to room.
+        total_percent = sum(percent for bait_id, percent in plan)
+        counts, given, running = [], 0, 0
+        for bait_id, percent in plan:
+            running += percent
+            counts.append(room * running // total_percent - given)
+            given += counts[-1]
+        logger.info(f"Restock bait: the bait box holds {held} of {capacity}, buying " + ", ".join(
+            f"{count} {shop_baits[bait_id]['zh_TW']}" for (bait_id, percent), count in zip(plan, counts)) + ".")
+        Press(SHOP_CONFIRM_CANCEL)
+        Sleep(2)
+        if room <= 0:
+            ShopBackToTown()
+            return False
+        bought = False
+        for (bait_id, percent), count in zip(plan, counts):
+            if count <= 0:
+                continue
+            if SelectShopItem(shop_baits[bait_id]["shopTemplate"]):
+                bought = BuySelected(count) or bought
+            else:
+                logger.info(f"Restock bait: the {shop_baits[bait_id]['zh_TW']} entry was not found, none bought.")
+        if bought:
             logger.info("Restock bait: bought and put into the bait box.")
             runtimeContext.record_special_event("Bait restocked")
-        else:
-            logger.info("Restock bait: no bait box option appeared, the purchase did not go through.")
         if not ShopBackToTown():
             logger.error("Restock bait: did not get back to town afterwards.")
         return bought
@@ -2690,6 +2803,9 @@ def Factory():
             Press([450, 700])
         runtimeContext.record_special_event("Worms dug")
         return True
+    def DigWormsRound(continuing = False):
+        """Dig at every worm spot once. Returns True when something was dug at any of them."""
+        return any([DigWormsAt(index, continuing) for index in range(len(WORM_SPOTS))])
     def StateEoT():
         runtimeContext._RESUMEAVAILABLE = False
 
@@ -4547,336 +4663,29 @@ def Factory():
                         )
                         break
             case "fishing":
-                start_time = time.time()
-                t = time.time()
-                total_time = 0
-                fish = 0
-                failed_fishing = 0
-                tick = 0
-                bait_swaps = 0 # consecutive bait swaps without a cast in between
-                # What to fish for follows the bait in use (resources/database.json, fish.baitTarget).
-                # The water layer and the direction are drawn from the fish's ranges (fish.species) when a bait is read and kept
-                # until the next bait; the swipes before the cast and the seconds the cast button is held follow from the direction
-                # and the distance range (fish.cast).
-                FISH_DATA = DATABASE["fish"]
-                FISHING_CAST = FISH_DATA["cast"]
-                FISH_SPECIES = {species["id"]: species for species in FISH_DATA["species"]}
-                BAIT_NAME_TO_SETUP = tuple((bait["nameTemplate"], FISH_DATA["baitTarget"][bait_id])
-                                           for bait_id, bait in FISH_DATA["baits"].items() if bait.get("nameTemplate"))
-                BAIT_NAME_ROI = [[385, 712, 150, 68]] # The name of the selected bait in the change-tackle window, with a margin.
-                BAIT_NAME_MIN_SCORE = 0.9 # Names of the worms differ by one character, a wrong one still scores about 0.78.
-                BAIT_NAME_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the picture behind the name changes per bait.
-                fishing_setup = None # Id of the fish being fished for; None until a bait has been read.
-                bait_read = False # False again whenever the bait may have changed (swap, digging).
-                fishing_depth = back_swipes = cast_range = None # Drawn for the bait in use.
-                applied_depth = None # The water layer the game is set to; None when unknown.
-                first_pull_at = None
-                # Reeling is turning the finger clockwise around the knob of the reel control (centre 450,1245): 8 points
-                # of a circle, starting at the top.
-                reel_circle = [(int(450 + 150 * math.sin(2 * math.pi * k / 8)), int(1245 - 150 * math.cos(2 * math.pi * k / 8)))
-                               for k in range(8)]
-                ################
-                fishinfo = {}
-                def CollectFishInfo(scn):
-                    nonlocal fishinfo
-                    vals_category = {
-                            "鲈鱼": CheckHow(scn,"fishing/鲈鱼", [[0,1100,900,150]]),
-                            "雅罗": CheckHow(scn,"fishing/雅罗", [[0,1100,900,150]]),
-                            "鲶鱼": CheckHow(scn,"fishing/鲶鱼", [[0,1100,900,150]]),
-                            "鳟鱼": CheckHow(scn,"fishing/鳟鱼", [[0,1100,900,150]]),
-                            "鳗鱼": CheckHow(scn,"fishing/鳗鱼", [[0,1100,900,150]]),
-                            "三文鱼": CheckHow(scn,"fishing/三文鱼", [[0,1100,900,150]]),
-                            "杂鱼": CheckHow(scn,"fishing/杂鱼", [[0,1100,900,150]]),
-                        }
-                    if vals_category[best := max(vals_category, key=vals_category.get)] > 0.9:
-                        logger.info(f"Caught {best}!")
-                        fishinfo[best] = fishinfo.get(best, 0) + 1
-                    else:
-                        logger.info("Caught something unidentifiable...")
-                        SaveImage(scn, prefix="unknown_fish")
-                        fishinfo["未收录"] = fishinfo.get("未收录", 0) + 1
-                    ################       
-
-                    fish_order = list(vals_category.keys()) + ["未收录"]
-
-                    parts = []
-
-                    for fish in fish_order:
-                        count = fishinfo.get(fish, 0)
-                        if count:
-                            parts.append(f"{fish} x{count}")
-
-                    if parts:
-                        return ", ".join(parts) + "."
-                def SetFishingDepth(meters):
-                    # Set the water layer in the fishing screen.
-                    # The layer picker opens from the depth icon at the bottom right. It lists 1m, 2m, ... and a
-                    # slow 53 px drag over 400 ms moves it by exactly one entry (a fast drag flings further).
-                    # Drag down until it stops at 1m, drag up (meters - 1) entries, then press the confirm button.
-                    Press([700, 1500])
-                    Sleep(2)
-                    for i in range(8):
-                        DeviceShell("input swipe 450 1260 450 1500 500")
-                        Sleep(1)
-                    for i in range(meters - 1):
-                        DeviceShell("input swipe 450 1420 450 1367 400")
-                        Sleep(0.6)
-                    Sleep(1)
-                    Press([450, 1508])
-                    Sleep(2)
-                def ReadBaitSetup():
-                    # Open the change-tackle window, read the name of the selected bait and close it. Returns the key of
-                    # fish.baitTarget for that bait (a fish id), None when the name is not one of the known baits.
-                    Press([516, 1529])
-                    Sleep(2)
-                    scn = ScreenShot()
-                    def textMask(image):
-                        return (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) > BAIT_NAME_TEXT_LEVEL).astype(np.uint8) * 255
-                    area = textMask(CutRoI(scn, BAIT_NAME_ROI))
-                    scores = [(float(cv2.matchTemplate(area, textMask(LoadTemplateImage(template)), cv2.TM_CCOEFF_NORMED).max()), name, template)
-                              for template, name in BAIT_NAME_TO_SETUP]
-                    score, name, template = max(scores)
-                    Press([450, 1388])
-                    Sleep(2)
-                    if score < BAIT_NAME_MIN_SCORE:
-                        logger.info("The selected bait is not a known one, keeping the current setup.")
-                        return None
-                    logger.info(f"Bait: {template.split('/')[-1]} -> fish for {name}.")
-                    return name
-                def DrawFishingSetup(fish_id):
-                    # Draw the water layer and the direction for a fish, and work out the cast seconds from its distance range.
-                    nonlocal fishing_depth, back_swipes, cast_range
-                    species = FISH_SPECIES[fish_id]
-                    directions = FISH_DATA["enums"]["direction"]
-                    depth = species["depths"][0]
-                    fishing_depth = random.randint(depth["min_m"], depth["max_m"])
-                    cells = {cell for span in species["directions"]
-                             for cell in directions[directions.index(span["from"]):directions.index(span["to"]) + 1]}
-                    candidates = [cell for cell in directions if cell in cells]
-                    direction = random.choice(candidates)
-                    back_swipes = FISHING_CAST["directionBackSwipes"][direction]
-                    distances = next(entry for entry in species["distances"] if entry["bait_size"] in (None, "normal"))["ranges"]
-                    ends = [FISHING_CAST["castSeconds"][end] for span in distances for end in (span["from"], span["to"])]
-                    cast_range = (min(low for low, high in ends), max(high for low, high in ends))
-                    logger.info(f"Fishing for {fish_id}: water layer {fishing_depth} m, direction {direction}, cast {cast_range[0]}-{cast_range[1]} s.")
-                def BobberGone(scn):
-                    area = CutRoI(scn,[[250,500,400,600]])
-                    return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(area)
-                def leaveFishingToTown():
-                    # Quit the fishing screen, walk to the dungeon exit and return to town.
-                    RestartableSequenceExecution(
-                        lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
-                        )
-                    RestartableSequenceExecution(
-                        lambda: StateDungeon([TargetInfo("position","右上",[818,928])])
-                        )
-                    if CheckIf(ScreenShot(),"intoWorldMap"):
-                        Press([50,1535])
-                    FindCoordsOrElseExecuteFallbackAndWait("Inn",["return",[1,1]],1)
-                def goToFishing():
-                    quest._EOT = [
-                        ["town", "EOT"],
-                        ["L1", "DH", "input swipe 650 250 650 900"],
-                        ["L2", "DH-R6", "input swipe 650 250 650 900"]
-                    ]
-                    RestartableSequenceExecution(
-                        lambda: StateEoT()
-                        )
-                    walkToFishSpot()
-                def walkToFishSpot(continuing = False):
-                    # continuing: the party is already inside the dungeon (it came back from digging worms).
-                    RestartableSequenceExecution(
-                        lambda: StateDungeon([TargetInfo("position","右上",[339,555])], continuing=continuing)
-                        )
-                    RestartableSequenceExecution(
-                        lambda: Press(FindCoordsOrElseExecuteFallbackAndWait("fishing/startfishing",["mapFlag", "input swipe 450 900 450 600", [450,500]],1))
-                        )
-                ################
-                while 1:
-                    tick += 1
-                    if GlobalStopEvent.is_set():
-                        raise StopRequested()
-
-                    scn = ScreenShot()
-                    if TryPressRetry(scn):
-                        logger.info("网络故障, 重试中......")
-                        Sleep(1)
-                        continue
-
-                    if CheckIf(scn, "Inn"):
-                        RestartableSequenceExecution(
-                            lambda: goToFishing()
-                            )
-                        applied_depth = None
-                        continue
-
-                    if CheckIf(scn, "accept_death_cursedWheel_timeLeap",[[334, 1372, 231, 78]]):
-                        RestartableSequenceExecution(    
-                            lambda: CursedWheelTimeLeap(chapter="cursedwheel_dhi", target="BeautifulOre")
-                        )
-                        Sleep(30)
-                        TeleportFromCityToWorldLocation("City_DHI", "input swipe 54 1346 302 1571")
-                        Sleep(3)
-                        continue
-
-                    if CheckIf(scn, "fishing/cast"):
-                        if not bait_read:
-                            # Before the first cast, and after the bait changed: read the bait.
-                            fish_id = ReadBaitSetup()
-                            bait_read = True
-                            if fish_id is None and fishing_setup is None:
-                                fish_id = FISH_DATA["defaultTarget"] # Unknown bait on the very first look.
-                            if fish_id is not None:
-                                fishing_setup = fish_id
-                                DrawFishingSetup(fish_id)
-                            continue
-                        if applied_depth != fishing_depth:
-                            logger.info(f"设置水层: {fishing_depth}m.")
-                            SetFishingDepth(fishing_depth)
-                            applied_depth = fishing_depth
-                            continue
-                        if CheckIf(scn,"fishing/nobait",[[530,1469,120,120]]):
-                            def _baitScore(name):
-                                # A language may ship only the "x0" template; a digit template it lacks scores 0.
-                                try:
-                                    return CheckHow(scn,f"fishing/{name}",[[530,1469,120,120]])
-                                except FileNotFoundError:
-                                    return 0
-                            nobait = _baitScore("nobait")
-                            sixbait = _baitScore("6bait")
-                            eightbait = _baitScore("8bait")
-                            ninebait = _baitScore("9bait")
-                            if (nobait > eightbait) and (nobait > ninebait) and (nobait > sixbait):
-                                logger.info("没有鱼饵了...")
-                                if bait_swaps < 2:
-                                    # Another bait may still be held: open the tackle window (tap the bait icon at the
-                                    # bottom of the fishing screen), pick the first bait slot and close the window.
-                                    bait_swaps += 1
-                                    bait_read = False
-                                    logger.info("尝试在更换钓具里换一种鱼饵.")
-                                    Press([516, 1529])
-                                    Sleep(2)
-                                    Press([175, 1135])
-                                    Sleep(1)
-                                    Press([450, 1388])
-                                    Sleep(2)
-                                else:
-                                    # Swapping did not help: every bait is used up. Dig worms at both spots next to the
-                                    # lake and fish on with them; when neither spot has a light spot, go back to town and
-                                    # end the round.
-                                    logger.info("All baits are used up, digging worms.")
-                                    RestartableSequenceExecution(
-                                        lambda: FindCoordsOrElseExecuteFallbackAndWait("dungFlag",["fishing/quit","return",],1)
-                                        )
-                                    dug = [DigWormsAt(spotIndex, continuing=True) for spotIndex in range(len(WORM_SPOTS))]
-                                    if not any(dug):
-                                        logger.info("No light spot at either spot, going back to town and ending the round.")
-                                        RestartableSequenceExecution(
-                                            lambda: leaveFishingToTown()
-                                            )
-                                        break
-                                    logger.info("Worms dug, back to fishing.")
-                                    bait_read = False
-                                    RestartableSequenceExecution(
-                                        lambda: walkToFishSpot(continuing=True)
-                                        )
-                                    bait_swaps = 0
-                                continue
-
-                        for i in range(FISHING_CAST["edgeSwipes"]):
-                            DeviceShell(f"input swipe 50 1200 850 1200 100")
-                        # The edge swipes reach the right edge of the view; back_swipes picks the cast direction.
-                        for i in range(back_swipes):
-                            DeviceShell(f"input swipe 850 1200 50 1200 100")
-                        Sleep(1)
-                        cast_seconds = random.uniform(*cast_range)
-                        logger.info(f"Casting, holding {cast_seconds:.1f} s.")
-                        bait_swaps = 0
-                        DeviceShell(f"input swipe 400 1200 450 1250 {int(cast_seconds * 1000)}")
-                        t = time.time()
-                        first_pull_at = None
-                        Sleep(10)
-                        continue
-
-                    if pos:=CheckIf(scn, "fishing/striking"):
-                        if first_pull_at is not None and time.time()-first_pull_at>30:
-                            logger.info("Still not hooked 30 s after the pull, reeling in to start over.")
-                            failed_fishing += 1
-                            first_pull_at = None
-                            Press(pos)
-                            Sleep(5)
-                            continue
-                        if time.time()-t>180:
-                            logger.info("Nothing after 3 minutes, starting over.")
-                            failed_fishing += 1
-                            Press(pos)
-                            Sleep(5)
-                        # A bite keeps the bobber under and a nibble brings it back, so look at a second frame before pulling.
-                        if BobberGone(scn) and BobberGone(ScreenShot()):
-                            logger.info("拉杆!")
-                            if first_pull_at is None:
-                                first_pull_at = time.time()
-                            DeviceShell(f"input swipe 450 700 450 50 100")
-                            pulled_at = time.time()
-                            while time.time() - pulled_at < 4 and not Fishing_IsReeling(ScreenShot()):
-                                pass
-                        else:
-                            if tick % 15 == 0:
-                                logger.info("等待着猎物...")
-                            Sleep(1)
-                        continue
-
-                    if Press(CheckIf(scn, "fishing/CloseFishInfo")):
-                        fish += 1
-                        total_time = total_time + time.time() - t
-                        t = 0
-                        info = CollectFishInfo(scn)
-                        summary_events = dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {})
-                        for fish_name, count in fishinfo.items():
-                            summary_events[fish_name] = count
-                        logger.info(
-                            f"已完成近端钓鱼{fish}次, 失败{failed_fishing}次.\n累计用时{time.time()-start_time:.2f}秒, 平均每条鱼用时{(time.time()-start_time)/fish:.2f}秒.\n{info}",
-                            summary=True,
-                            summary_data={
-                                "total_time": round(time.time()-start_time, 2),
-                                "complete_times": fish,
-                                "col_2_text": "-",
-                                "col_2_counter": 0,
-                                "col_2_total_time": 0,
-                                "col_3_text": "-",
-                                "col_3_counter": 0,
-                                "col_3_total_time": 0,
-                            },
-                            summary_events=summary_events,
-                        )
-                        Sleep(5)
-                        continue
-
-                    if Fishing_IsReeling(scn):
-                        first_pull_at = None
-                        # Reel in bursts of three circles, then hold the finger still and look at the tension: go on only
-                        # when the rod is not bent into strong tension, otherwise keep holding until it eases.
-                        REEL_CIRCLES_PER_BURST = 3
-                        DeviceShell(f"input motionevent DOWN {reel_circle[0][0]} {reel_circle[0][1]}")
-                        reel_started = time.time()
-                        while time.time() - reel_started < 120 and not GlobalStopEvent.is_set():
-                            for underscore in range(REEL_CIRCLES_PER_BURST):
-                                for x, y in reel_circle:
-                                    DeviceShell(f"input motionevent MOVE {x} {y}")
-                            while time.time() - reel_started < 120 and not GlobalStopEvent.is_set():
-                                scn = ScreenShot()
-                                if not Fishing_IsReeling(scn):
-                                    break
-                                rod_tip_y = Fishing_RodTipY(scn)
-                                logger.debug(f"Rod tip height: {rod_tip_y}")
-                                if rod_tip_y is None or rod_tip_y >= ROD_TOO_BENT_TIP_Y:
-                                    break
-                            if not Fishing_IsReeling(scn):
-                                break
-                        DeviceShell(f"input motionevent UP {reel_circle[0][0]} {reel_circle[0][1]}")
-                        continue
-
-                    Sleep(1)
+                RunFishing(SimpleNamespace(
+                    CheckHow=CheckHow,
+                    CheckIf=CheckIf,
+                    CursedWheelTimeLeap=CursedWheelTimeLeap,
+                    CutRoI=CutRoI,
+                    DeviceShell=DeviceShell,
+                    DigWormsRound=DigWormsRound,
+                    FindCoordsOrElseExecuteFallbackAndWait=FindCoordsOrElseExecuteFallbackAndWait,
+                    GAME_PACKAGE=GAME_PACKAGE,
+                    Press=Press,
+                    RestartSignal=RestartSignal,
+                    RestartableSequenceExecution=RestartableSequenceExecution,
+                    ScreenShot=ScreenShot,
+                    StateDungeon=StateDungeon,
+                    StateEoT=StateEoT,
+                    StateRestockBait=StateRestockBait,
+                    TargetInfo=TargetInfo,
+                    TeleportFromCityToWorldLocation=TeleportFromCityToWorldLocation,
+                    TryPressRetry=TryPressRetry,
+                    quest=quest,
+                    runtimeContext=runtimeContext,
+                    setting=setting,
+                    ))
             case "test":
                 pass
                     
@@ -4905,12 +4714,13 @@ def Factory():
             quest = LoadQuest(setting.FARM_TARGET)
             if quest:
                 runtimeContext._LAPTIME = time.time()
-                RestartableSequenceExecution(lambda: GoToQuestStartLocation())
-                # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
-                if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
-                    RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
-                # Every task starts with a rest; later rests follow REST_INTERVEL.
-                RestartableSequenceExecution(lambda: StateInn(force_rest=True))
+                if not quest._SKIP_QUEST_START_ROUTINE:
+                    RestartableSequenceExecution(lambda: GoToQuestStartLocation())
+                    # The baseline is recorded once per run, for every task, so any fight or chest can be followed by a restore.
+                    if setting.ACTIVE_PARTY_POSITION_RESTORE and runtimeContext._PARTY_POSITION_BASELINE is None:
+                        RestartableSequenceExecution(lambda: RecordInitialPartyPositions())
+                    # Every task starts with a rest; later rests follow REST_INTERVEL.
+                    RestartableSequenceExecution(lambda: StateInn(force_rest=True))
 
                 if quest._TYPE =="dungeon":
                     DungeonFarm()
