@@ -1196,10 +1196,10 @@
         "_TYPE":"quest"
     },
     "fishing":{
-        "questName":"钓鱼(测试)-近端",
-        "questName_en_US": "Fishing(test) - close",
-        "questCategory": "最新任务",
-        "questCategory_en_US": "WHATS NEW",
+        "questName":"钓鱼",
+        "questName_en_US": "Fishing",
+        "questCategory": "其他",
+        "questCategory_en_US": "Other",
         "_START":"City_DHI",
         "_TYPE":"quest",
         "_TIPS": "目前已支持回城拿鱼饵等功能.\n但请注意:\n只会拿去仓库中存在的鱼饵, 脚本不会购买鱼饵.\n目前只支持从主城和钓鱼界面启动. 其他界面无法使用.\n\nReturning to town to fetch bait is now supported.\nNote the following:\nOnly bait already in storage is used; the script will not buy bait.\nThis task can currently only be started from the main city or the fishing interface; other screens will not work."

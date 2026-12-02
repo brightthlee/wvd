@@ -227,28 +227,17 @@
   ]
  },
  "fish": {
-  "_about": "Fish of the lake (table given by the user on 2026-11-27), as data. directions: ranges over the order of enums.direction; distances: ranges over enums.distance, per bait size (bait_size null = any); depths: metres with a zone name; techniques: true = works, false = does not work, null = not stated in the table; baits: bait ids of baits, with the sizes the fish takes (an empty list = size not stated). baits.*.nameTemplate: image of the bait name in the change-tackle window. baitTarget: the fish the bot goes for with a bait in use (a choice, not derived from the table). defaultTarget: used when the bait is not recognised on the first look. The bot draws the water layer (whole metres inside the species' depth range) and the direction (a cell of the species' direction ranges) each time it reads a new bait, and the cast seconds for each cast from the species' distance range (only the normal-size or unsized entry is used for now).",
+  "_about": "Fish of the lake (table given by the user on 2026-11-27), as data. bestAreas: the best of the nine areas of the lake (enums.direction left/center/right, by enums.distance near/mid/far, the names of the fishing calculator site); depths: the water layer in metres (min_m to max_m); techniques: true = works, false = does not work, null = not stated in the table; baits.*.nameTemplate: image of the bait name in the change-tackle window. baits.*.shopTemplate: image of the bait in the item shop's buy list (a bait with one can be bought and is offered in the restock settings). baits.*.rig: the rig that goes with the bait. giveUpAfterVibrationS: the bot reels in and casts again when the game vibrated but the bobber did not sink enough to pull, and this many seconds passed since the last vibration (the bait is probably eaten); absent = fish.cast.giveUpAfterVibrationS (45). reelByTension: while reeling turn the stick slower when the rod is bent hard and faster when it is slack (true when absent, false turns it off for a fish). baitTarget: the fish the bot goes for with a bait in use (a choice, not derived from the table); a list means the fish are taken in turn, one per read of the bait. defaultTarget: used when the bait is not recognised on the first look. The bot draws the water layer (whole metres inside the species' depth range) and the area (one of the species' bestAreas, the bot casts only there; each area is cast with the seconds of its distance, fish.cast.castSeconds) each time it reads a new bait; after fish.cast.castsPerArea casts another area is drawn.",
   "enums": {
    "direction": [
     "left",
-    "front",
+    "center",
     "right"
    ],
    "distance": [
     "near",
-    "middle",
+    "mid",
     "far"
-   ],
-   "bait_size": [
-    "normal",
-    "large",
-    "farmed"
-   ],
-   "depth_zone": [
-    "shallow",
-    "shallow_middle",
-    "middle",
-    "deep"
    ],
    "technique": {
     "lure": "誘魚",
@@ -258,81 +247,79 @@
    }
   },
   "baits": {
-   "worm": {
+   "earthworm": {
     "zh_TW": "蚯蚓",
-    "nameTemplate": "fishing/baitname_worm"
+    "nameTemplate": "fishing/baitname_earthworm",
+    "shopTemplate": "shop/ItemEarthworm"
    },
    "frog": {
     "zh_TW": "青蛙"
    },
-   "redworm": {
+   "red_wiggler": {
     "zh_TW": "紅蚯蚓",
-    "nameTemplate": "fishing/baitname_redworm"
+    "nameTemplate": "fishing/baitname_red_wiggler",
+    "shopTemplate": "shop/ItemRedWiggler"
    },
-   "iceworm": {
+   "ice_wiggler": {
     "zh_TW": "冰蚯蚓",
-    "nameTemplate": "fishing/baitname_iceworm"
+    "nameTemplate": "fishing/baitname_ice_wiggler"
    },
-   "naloo_larva": {
-    "zh_TW": "奈洛蟲幼蟲"
+   "abyssal_insect": {
+    "zh_TW": "奈落蟲幼蟲"
    },
    "dragonfly_larva": {
     "zh_TW": "蜻蜓幼蟲"
    },
-   "snow_rabbit_meat": {
+   "snow_rabbit_strip": {
     "zh_TW": "雪兔肉塊"
    },
    "golden_frog": {
     "zh_TW": "黃金青蛙"
    },
-   "snowworm": {
+   "snow_worm": {
     "zh_TW": "雪蚯蚓",
-    "nameTemplate": "fishing/baitname_snowworm"
-   }
+    "nameTemplate": "fishing/baitname_snow_worm"
+   },
+   "garlic_infused_paste": {
+    "zh_TW": "蒜味練餌",
+    "nameTemplate": "fishing/baitname_garlic_infused_paste",
+    "shopTemplate": "shop/ItemGarlicInfusedPaste",
+    "rig": "fine_small_hook"
+   },
+   "paste_bait": {
+    "zh_TW": "練餌",
+    "nameTemplate": "fishing/baitname_paste_bait",
+    "shopTemplate": "shop/ItemPasteBait",
+    "rig": "fine_small_hook"
+   },
+   "special_paste_bait": {},
+   "golden_frog_fr": {}
   },
   "species": [
    {
-    "id": "ishizumi_bass",
+    "id": "rockhome_bass",
     "name": {
-     "zh_TW": "石住鱸魚",
-     "ja": "イシズミスズキ"
+     "zh_TW": "石住鱸魚"
     },
-    "directions": null,
-    "distances": [
+    "catchTemplate": "鲈鱼",
+    "bestAreas": [
      {
-      "bait_size": null,
-      "ranges": [
-       {
-        "from": "near",
-        "to": "near"
-       }
-      ]
+      "direction": "left",
+      "distance": "mid"
+     },
+     {
+      "direction": "center",
+      "distance": "mid"
+     },
+     {
+      "direction": "right",
+      "distance": "mid"
      }
     ],
     "depths": [
      {
-      "zone": "shallow",
-      "min_m": 1,
+      "min_m": 4,
       "max_m": 6
-     },
-     {
-      "zone": "shallow_middle",
-      "min_m": 1,
-      "max_m": 13
-     }
-    ],
-    "baits": [
-     {
-      "bait": "worm",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "frog",
-      "sizes": [
-       "large"
-      ]
      }
     ],
     "techniques": {
@@ -343,57 +330,29 @@
     }
    },
    {
-    "id": "snow_dace",
+    "id": "snowy_redfin",
     "name": {
-     "zh_TW": "雪雅羅魚",
-     "ja": "ユキウグイ"
+     "zh_TW": "雪雅羅魚"
     },
-    "directions": null,
-    "distances": [
+    "catchTemplate": "雅罗",
+    "bestAreas": [
      {
-      "bait_size": "normal",
-      "ranges": [
-       {
-        "from": "middle",
-        "to": "far"
-       }
-      ]
+      "direction": "center",
+      "distance": "far"
      },
      {
-      "bait_size": "large",
-      "ranges": [
-       {
-        "from": "far",
-        "to": "far"
-       }
-      ]
+      "direction": "right",
+      "distance": "far"
+     },
+     {
+      "direction": "left",
+      "distance": "mid"
      }
     ],
     "depths": [
      {
-      "zone": "shallow",
-      "min_m": 1,
+      "min_m": 4,
       "max_m": 6
-     }
-    ],
-    "baits": [
-     {
-      "bait": "worm",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "redworm",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "frog",
-      "sizes": [
-       "large"
-      ]
      }
     ],
     "techniques": {
@@ -404,60 +363,29 @@
     }
    },
    {
-    "id": "deep_cold_catfish",
+    "id": "chillbottom_catfish",
     "name": {
-     "zh_TW": "深寒鯰魚",
-     "ja": "ソコビエナマズ"
+     "zh_TW": "深寒鯰魚"
     },
-    "directions": [
+    "catchTemplate": "鲶鱼",
+    "bestAreas": [
      {
-      "from": "right",
-      "to": "right"
+      "direction": "right",
+      "distance": "far"
      },
      {
-      "from": "front",
-      "to": "right"
-     }
-    ],
-    "distances": [
-     {
-      "bait_size": "normal",
-      "ranges": [
-       {
-        "from": "near",
-        "to": "far"
-       }
-      ]
+      "direction": "right",
+      "distance": "mid"
      },
      {
-      "bait_size": "large",
-      "ranges": [
-       {
-        "from": "far",
-        "to": "far"
-       }
-      ]
+      "direction": "right",
+      "distance": "near"
      }
     ],
     "depths": [
      {
-      "zone": "deep",
-      "min_m": 15,
+      "min_m": 14,
       "max_m": 15
-     }
-    ],
-    "baits": [
-     {
-      "bait": "worm",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "frog",
-      "sizes": [
-       "large"
-      ]
      }
     ],
     "techniques": {
@@ -468,60 +396,29 @@
     }
    },
    {
-    "id": "cold_trout",
+    "id": "winter_trout",
     "name": {
-     "zh_TW": "寒鱒",
-     "ja": "寒マス"
+     "zh_TW": "寒鱒"
     },
-    "directions": [
+    "catchTemplate": "鳟鱼",
+    "bestAreas": [
      {
-      "from": "left",
-      "to": "front"
-     }
-    ],
-    "distances": [
+      "direction": "left",
+      "distance": "far"
+     },
      {
-      "bait_size": null,
-      "ranges": [
-       {
-        "from": "far",
-        "to": "far"
-       }
-      ]
+      "direction": "center",
+      "distance": "far"
+     },
+     {
+      "direction": "center",
+      "distance": "mid"
      }
     ],
     "depths": [
      {
-      "zone": "middle",
       "min_m": 8,
-      "max_m": 11
-     }
-    ],
-    "baits": [
-     {
-      "bait": "redworm",
-      "sizes": [
-       "normal",
-       "large"
-      ]
-     },
-     {
-      "bait": "iceworm",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "naloo_larva",
-      "sizes": [
-       "large"
-      ]
-     },
-     {
-      "bait": "dragonfly_larva",
-      "sizes": [
-       "large"
-      ]
+      "max_m": 10
      }
     ],
     "techniques": {
@@ -532,53 +429,30 @@
     }
    },
    {
-    "id": "cold_fat_salmon",
+    "id": "fatty_winter_salmon",
     "name": {
-     "zh_TW": "寒脂鮭魚",
-     "ja": "寒トロサーモン"
+     "zh_TW": "寒脂鮭魚"
     },
-    "directions": [
+    "catchTemplate": "三文鱼",
+    "giveUpAfterVibrationS": 30,
+    "bestAreas": [
      {
-      "from": "left",
-      "to": "front"
-     }
-    ],
-    "distances": [
+      "direction": "left",
+      "distance": "far"
+     },
      {
-      "bait_size": null,
-      "ranges": [
-       {
-        "from": "far",
-        "to": "far"
-       }
-      ]
+      "direction": "center",
+      "distance": "far"
+     },
+     {
+      "direction": "right",
+      "distance": "far"
      }
     ],
     "depths": [
      {
-      "zone": "deep",
-      "min_m": 9,
+      "min_m": 12,
       "max_m": 14
-     }
-    ],
-    "baits": [
-     {
-      "bait": "snow_rabbit_meat",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "naloo_larva",
-      "sizes": [
-       "large"
-      ]
-     },
-     {
-      "bait": "dragonfly_larva",
-      "sizes": [
-       "large"
-      ]
      }
     ],
     "techniques": {
@@ -589,102 +463,30 @@
     }
    },
    {
-    "id": "ogre_eel",
+    "id": "demon_eel",
     "name": {
-     "zh_TW": "鬼鰻",
-     "ja": "オニウナギ"
+     "zh_TW": "鬼鰻"
     },
-    "directions": [
+    "catchTemplate": "鳗鱼",
+    "giveUpAfterVibrationS": 30,
+    "bestAreas": [
      {
-      "from": "front",
-      "to": "right"
-     }
-    ],
-    "distances": [
+      "direction": "center",
+      "distance": "far"
+     },
      {
-      "bait_size": null,
-      "ranges": [
-       {
-        "from": "near",
-        "to": "far"
-       }
-      ]
+      "direction": "left",
+      "distance": "mid"
+     },
+     {
+      "direction": "center",
+      "distance": "mid"
      }
     ],
     "depths": [
      {
-      "zone": "deep",
-      "min_m": 13,
+      "min_m": 14,
       "max_m": 15
-     }
-    ],
-    "baits": [
-     {
-      "bait": "snow_rabbit_meat",
-      "sizes": [
-       "normal"
-      ]
-     },
-     {
-      "bait": "naloo_larva",
-      "sizes": [
-       "large"
-      ]
-     },
-     {
-      "bait": "dragonfly_larva",
-      "sizes": [
-       "large"
-      ]
-     }
-    ],
-    "techniques": {
-     "lure": null,
-     "probe": true,
-     "big_hook": null,
-     "early_hook": null
-    }
-   },
-   {
-    "id": "golden_catfish",
-    "name": {
-     "zh_TW": "黃金鯰魚",
-     "ja": "黃金ナマズ"
-    },
-    "directions": [
-     {
-      "from": "left",
-      "to": "left"
-     }
-    ],
-    "distances": [
-     {
-      "bait_size": null,
-      "ranges": [
-       {
-        "from": "far",
-        "to": "far"
-       }
-      ]
-     }
-    ],
-    "depths": [
-     {
-      "zone": "deep",
-      "min_m": 13,
-      "max_m": 15
-     }
-    ],
-    "baits": [
-     {
-      "bait": "golden_frog",
-      "sizes": [
-       "farmed"
-      ]
-     },
-     {
-      "bait": "golden_frog",
-      "sizes": []
      }
     ],
     "techniques": {
@@ -696,30 +498,74 @@
    }
   ],
   "cast": {
-   "_about": "How to cast at a fish. The view is first swiped to its edge 5 times, then swiped back directionBackSwipes[direction] times: right 1, front 2, left 3. castSeconds[distance] is the range of seconds the cast button is held (the same value twice = fixed): far 2-3 s, near 4 s.",
-   "edgeSwipes": 5,
-   "directionBackSwipes": {
-    "right": 1,
-    "front": 2,
-    "left": 3
+   "_about": "How to cast at a fish. The view is first swiped edgeSwipes times towards an edge of the lake, then swiped back towards the other edge a few times; directionSwipes[direction] says which edge (to) and how many swipes back (back): right = right edge, 1 back; center = right edge, 2 back; left = left edge, 1 back (from the right edge three swipes back is the left edge itself, which faces the moored boat and the pier, and the cast is refused). swipeToEdge[edge] is the swipe that moves the view towards that edge. castSeconds[distance] is the range of seconds the cast button is held (the same value twice = fixed): far 2.1-2.25 s (the power gauge dot reaches the limit marker at about 2.4-2.5 s of holding, and a cast released past the marker lands near; holds of 2.0-2.3 s landed far, but 2.3 s landed near 11% of 358 casts against 4% at 2.1 s, 2.5 s and longer landed near), mid 1.2-1.8 s (measured 2026-11-30: about 9.5-12 m; 0.9 s reaches about 8 m, 2.0 s about 14 m), near 4 s. giveUpAfterVibrationS: default for every fish, see fish._about (a species may set its own). castsPerArea: after this many casts in one direction the next cast draws a different direction of the species (the fish grow wary of an area cast at too often). speciesTurnCasts: for a bait with several target fish (fish.baitTarget is a list), casts made for one fish before the next one is taken; about two casts use one bait (29 baits for 58 casts on 2026-11-30), so 20 is about ten baits.",
+   "edgeSwipes": 4,
+   "giveUpAfterVibrationS": 45,
+   "castsPerArea": 5,
+   "swipeToEdge": {
+    "right": "input swipe 50 1200 850 1200 100",
+    "left": "input swipe 850 1200 50 1200 100"
+   },
+   "directionSwipes": {
+    "right": {
+     "to": "right",
+     "back": 1
+    },
+    "center": {
+     "to": "right",
+     "back": 2
+    },
+    "left": {
+     "to": "left",
+     "back": 1
+    }
    },
    "castSeconds": {
     "far": [
-     2,
-     3
+     2.1,
+     2.25
+    ],
+    "mid": [
+     1.4,
+     1.8
     ],
     "near": [
      4,
      4
     ]
-   }
+   },
+   "speciesTurnCasts": 20
   },
   "baitTarget": {
-   "worm": "deep_cold_catfish",
-   "iceworm": "cold_trout",
-   "snowworm": "cold_trout",
-   "redworm": "cold_trout"
+   "earthworm": "chillbottom_catfish",
+   "ice_wiggler": "winter_trout",
+   "snow_worm": "winter_trout",
+   "red_wiggler": "winter_trout",
+   "garlic_infused_paste": [
+    "fatty_winter_salmon",
+    "demon_eel"
+   ],
+   "paste_bait": "chillbottom_catfish"
   },
-  "defaultTarget": "cold_trout"
+  "defaultTarget": "winter_trout",
+  "rigs": {
+   "well_used_rig": {
+    "zh_TW": "用順手的釣組",
+    "nameTemplate": "fishing/rigname_well_used_rig",
+    "tileTemplate": "fishing/rigtile_well_used_rig",
+    "size": 2
+   },
+   "fine_small_hook": {
+    "zh_TW": "小鉤細釣組",
+    "nameTemplate": "fishing/rigname_fine_small_hook",
+    "tileTemplate": "fishing/rigtile_fine_small_hook",
+    "size": 1
+   },
+   "heavy_large_hook": {
+    "zh_TW": null,
+    "size": 3
+   }
+  },
+  "defaultRig": "well_used_rig"
  }
 }
