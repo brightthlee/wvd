@@ -4,6 +4,7 @@ from utils import HardExit
 import argparse
 import os
 import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -12,6 +13,13 @@ import time
 __version__ = '3.3.4'
 OWNER = "arnold2957"
 REPO = "wvd"
+
+# Reload the settings of the running task without a restart: send SIGUSR1 to the process, or create this file next to config.json.
+RELOAD_MARKER = os.path.join(os.path.dirname(os.path.abspath(CONFIG_FILE)), "reload_marker")
+# The running task changes these itself (written back to config.json, or switched at run time), so the file copy is stale.
+RELOAD_KEEP_VALUES = {"FARM_TARGET", "FARM_TARGET_TEXT", "KARMA_ADJUST_REMAINING", "KARMA_MAINTAIN"}
+# Read once when the device is connected, a new value only counts after a restart.
+RELOAD_NEEDS_RESTART = {"EMU_PATH", "ADB_ADRESS", "EMU_INDEX"}
 
 
 class AppController:
@@ -48,6 +56,12 @@ class AppController:
         self._queue_thread = threading.Thread(target=self._queue_loop, daemon=True)
         self._queue_thread.start()
 
+        if hasattr(signal, "SIGUSR1"):
+            try:
+                signal.signal(signal.SIGUSR1, lambda signum, frame: self.msg_queue.put(('reload_config', None)))
+            except ValueError: # Not the main thread.
+                pass
+
         if not headless:
             self._schedule_thread = threading.Thread(
                 target=self._schedule_periodic_update_check, daemon=True)
@@ -77,6 +91,28 @@ class AppController:
                     self.is_checking_for_update = False
             self._stop.wait(1000)
 
+    def reload_config(self):
+        """Read config.json again and copy the changed values into the settings of the running task."""
+        if self.quest_setting is None:
+            logger.info("Reload config: no task is running, the settings are read when a task starts.")
+            return
+        fresh = LoadSettingFromDict(LoadConfig())
+        changed, needs_restart = [], []
+        for category, name, var_type, default_value in CONFIG_VAR_LIST:
+            if name in RELOAD_KEEP_VALUES:
+                continue
+            old, new = getattr(self.quest_setting, name, None), getattr(fresh, name, None)
+            if old == new:
+                continue
+            setattr(self.quest_setting, name, new)
+            (needs_restart if name in RELOAD_NEEDS_RESTART else changed).append(f"{name}: {repr(old)[:60]} -> {repr(new)[:60]}")
+        if not (changed or needs_restart):
+            logger.info("Reload config: nothing changed.")
+        for line in changed:
+            logger.info(f"Reload config: {line}")
+        for line in needs_restart:
+            logger.info(f"Reload config: {line} (counts only after a restart)")
+
     def switch_quest(self, target):
         """把当前任务切换为 target(FARM_TARGET), 并重启任务线程."""
         if self.quest_setting is None:
@@ -103,6 +139,13 @@ class AppController:
     # ------------------------------------------------------------------
     def _queue_loop(self):
         while not self._stop.is_set():
+            if os.path.exists(RELOAD_MARKER):
+                try:
+                    os.remove(RELOAD_MARKER)
+                except OSError:
+                    pass
+                else:
+                    self.msg_queue.put(('reload_config', None))
             try:
                 message = self.msg_queue.get(timeout=0.2)
             except queue.Empty:
@@ -133,6 +176,9 @@ class AppController:
 
             case 'switch_quest':
                 self.switch_quest(value)
+
+            case 'reload_config':
+                self.reload_config()
 
             case 'update_available':
                 update_data = value
