@@ -271,7 +271,10 @@
     "zh_TW": "蜻蜓幼蟲"
    },
    "snow_rabbit_strip": {
-    "zh_TW": "雪兔肉塊"
+    "zh_TW": "雪兔肉塊",
+    "nameTemplate": "fishing/baitname_snow_rabbit_strip",
+    "rod": "well_used_fishing_rod",
+    "rig": "well_used_rig"
    },
    "golden_frog": {
     "zh_TW": "黃金青蛙"
@@ -359,7 +362,7 @@
      "lure": false,
      "probe": false,
      "big_hook": null,
-     "early_hook": true
+     "early_hook": false
     }
    },
    {
@@ -430,6 +433,42 @@
    },
    {
     "id": "fatty_winter_salmon",
+    "size": "small",
+    "name": {
+     "zh_TW": "寒脂鮭魚"
+    },
+    "catchTemplate": "三文鱼",
+    "giveUpAfterVibrationS": 30,
+    "bestAreas": [
+     {
+      "direction": "left",
+      "distance": "far"
+     },
+     {
+      "direction": "center",
+      "distance": "far"
+     },
+     {
+      "direction": "right",
+      "distance": "far"
+     }
+    ],
+    "depths": [
+     {
+      "min_m": 12,
+      "max_m": 14
+     }
+    ],
+    "techniques": {
+     "lure": null,
+     "probe": true,
+     "big_hook": true,
+     "early_hook": null
+    }
+   },
+   {
+    "id": "fatty_winter_salmon_average",
+    "size": "average",
     "name": {
      "zh_TW": "寒脂鮭魚"
     },
@@ -464,6 +503,7 @@
    },
    {
     "id": "demon_eel",
+    "size": "small",
     "name": {
      "zh_TW": "鬼鰻"
     },
@@ -480,6 +520,41 @@
      },
      {
       "direction": "center",
+      "distance": "mid"
+     }
+    ],
+    "depths": [
+     {
+      "min_m": 14,
+      "max_m": 15
+     }
+    ],
+    "techniques": {
+     "lure": null,
+     "probe": true,
+     "big_hook": null,
+     "early_hook": null
+    }
+   },
+   {
+    "id": "demon_eel_average",
+    "size": "average",
+    "name": {
+     "zh_TW": "鬼鰻"
+    },
+    "catchTemplate": "鳗鱼",
+    "giveUpAfterVibrationS": 30,
+    "bestAreas": [
+     {
+      "direction": "left",
+      "distance": "mid"
+     },
+     {
+      "direction": "center",
+      "distance": "mid"
+     },
+     {
+      "direction": "right",
       "distance": "mid"
      }
     ],
@@ -540,10 +615,17 @@
    "earthworm": "chillbottom_catfish",
    "ice_wiggler": "winter_trout",
    "snow_worm": "winter_trout",
-   "red_wiggler": "winter_trout",
+   "red_wiggler": [
+    "winter_trout",
+    "chillbottom_catfish"
+   ],
    "garlic_infused_paste": [
     "fatty_winter_salmon",
     "demon_eel"
+   ],
+   "snow_rabbit_strip": [
+    "fatty_winter_salmon_average",
+    "demon_eel_average"
    ],
    "paste_bait": "chillbottom_catfish"
   },
@@ -566,6 +648,15 @@
     "size": 3
    }
   },
-  "defaultRig": "well_used_rig"
+  "defaultRig": "well_used_rig",
+  "rods": {
+   "well_used_fishing_rod": {
+    "zh_TW": "用順手的釣竿",
+    "nameTemplate": "fishing/rodname_well_used_fishing_rod",
+    "tileTemplate": "fishing/rodtile_well_used_fishing_rod",
+    "size": 1
+   }
+  },
+  "defaultRod": "well_used_fishing_rod"
  }
 }
