@@ -2568,6 +2568,7 @@ def Factory():
     SHOP_LIST_ROI = [[40, 300, 420, 700]] # The item list of the buy screen (the description to its right is left out).
     SHOP_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the row behind a name is dark, or orange when selected.
     SHOP_ITEM_MIN_SCORE = 0.8
+    SHOP_LIST_WAIT_S = 8 # Seconds to wait for an entry of the list to show up after a purchase.
     def FindShopItem(scn, template):
         """The position of the list entry whose name matches the template (white text compared, not the background of the
         row); None when that entry is not on screen."""
@@ -2651,7 +2652,13 @@ def Factory():
         Sleep(1)
         # The entries are found by their names (images), not by where they happen to sit in the list.
         def SelectShopItem(template):
-            pos = FindShopItem(ScreenShot(), template)
+            # A purchase leaves a floating window over the list for a moment: look again each second until the entry shows.
+            pos = None
+            for underscore in range(SHOP_LIST_WAIT_S):
+                pos = FindShopItem(ScreenShot(), template)
+                if pos is not None:
+                    break
+                Sleep(1)
             if pos is None:
                 logger.info(f"Restock bait: {template} is not on the screen.")
                 return False
