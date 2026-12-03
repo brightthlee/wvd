@@ -4680,6 +4680,7 @@ def Factory():
                     DigWormsRound=DigWormsRound,
                     FindCoordsOrElseExecuteFallbackAndWait=FindCoordsOrElseExecuteFallbackAndWait,
                     GAME_PACKAGE=GAME_PACKAGE,
+                    GetADBPath=GetADBPath,
                     Press=Press,
                     RestartSignal=RestartSignal,
                     RestartableSequenceExecution=RestartableSequenceExecution,

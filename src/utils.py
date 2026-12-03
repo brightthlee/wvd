@@ -647,11 +647,12 @@ def StateCombat_DetectArrow(screenshot):
 
     results = [(d['center'][0], d['center'][1], d['score'], d['label']) for d in kept]
     return results, marked_img
-def Fishing_IsReeling(screenshot):
-    """True when the reeling control is on screen: a bright knob at (450,1245) inside a dark ring (900x1600 screen)."""
+def Fishing_IsReeling(screenshot, origin=(0, 0)):
+    """True when the reeling control is on screen: a bright knob at (450,1245) inside a dark ring (900x1600 screen).
+    origin: where the top left corner of `screenshot` is on the screen, when it is a cut-out around the control."""
     gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY)
     yy, xx = np.ogrid[:gray.shape[0], :gray.shape[1]]
-    dist = np.hypot(xx - 450, yy - 1245)
+    dist = np.hypot(xx + origin[0] - 450, yy + origin[1] - 1245)
     return bool(gray[dist < 50].mean() > 90 and gray[(dist > 75) & (dist < 105)].mean() < 45)
 # While reeling, a rod tip above this row means the rod is bent so far that the line is under too much tension. Measured on
 # the reeling screen (900x1600): relaxed about 395, weak tension about 125, medium about 115, strong about 10 (the rod arches
@@ -660,35 +661,38 @@ ROD_TOO_BENT_TIP_Y = 60
 ROD_MIN_CLIMB = 100 # A traced line shorter than this is not the rod.
 def Fishing_RodTipY(screenshot):
     """Row of the fishing rod tip on the reeling screen (900x1600), or None when the rod cannot be followed.
-    The rod is followed upward from the reel handle as the right-most bright run, one row at a time and never more than
-    14 pixels away from the row below. The more the rod bends the higher its tip goes (about 300 when it is relaxed,
-    near 0 when it arches over the top of the screen). The rod grip at the bottom is dark, so the rod is looked for from
-    row 1076 upward until a bright run shows on the right; a trace that does not climb at least ROD_MIN_CLIMB rows is
-    not the rod (it is hidden or outside the screen, which only happens when it is bent hard) and reads None."""
+    The rod is followed upward as a bright run, one row at a time and never more than 14 pixels away from the row below.
+    The more the rod bends the higher its tip goes (about 300 when it is relaxed, near 0 when it arches over the top of the
+    screen). The rod grip at the bottom is dark, and the reel and the hand are bright too, so the rod is looked for from row
+    1076 upward: every bright run on the right of a row is tried as its start, from the right, and the first one that climbs
+    at least ROD_MIN_CLIMB rows is the rod. When none does, the rod is hidden or outside the screen, which only happens when it
+    is bent hard, and the reading is None."""
     gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY).astype(np.int16)
-    x = start_y = None
-    for y in range(1076, 880, -4):
-        base_xs = np.where(gray[y-1:y+2, 700:900].max(axis=0) > 85)[0]
-        if len(base_xs) >= 5:
-            x, start_y = 700 + float(base_xs[-1]), y
-            break
-    if x is None:
-        return None
-    tip_y, lost = start_y, 0
-    for y in range(start_y - 4, 0, -4):
-        lo, hi = int(max(x - 14, 0)), int(min(x + 14, 899))
-        bright = np.where(gray[y-1:y+2, lo:hi+1].max(axis=0) > 85)[0]
-        if len(bright) == 0:
-            lost += 1
-            if lost >= 4:
-                break
-            continue
-        lost = 0
-        x = lo + float(np.mean(bright))
-        tip_y = y
-    if start_y - tip_y < ROD_MIN_CLIMB:
-        return None
-    return tip_y
+    def Follow(x, start_y):
+        tip_y, lost = start_y, 0
+        for y in range(start_y - 4, 0, -4):
+            lo, hi = int(max(x - 14, 0)), int(min(x + 14, 899))
+            bright = np.where(gray[y-1:y+2, lo:hi+1].max(axis=0) > 85)[0]
+            if len(bright) == 0:
+                lost += 1
+                if lost >= 4:
+                    break
+                continue
+            lost = 0
+            x = lo + float(np.mean(bright))
+            tip_y = y
+        return tip_y
+    for start_y in range(1076, 880, -4):
+        bright = gray[start_y-1:start_y+2, 700:900].max(axis=0) > 85
+        edges = np.diff(np.concatenate(([0], bright.astype(np.int8), [0])))
+        runs = list(zip(np.where(edges == 1)[0], np.where(edges == -1)[0] - 1)) # (first, last) of each bright run
+        for first, last in reversed(runs):
+            if last - first + 1 < 5:
+                continue
+            tip_y = Follow(700 + (first + last) / 2, start_y)
+            if start_y - tip_y >= ROD_MIN_CLIMB:
+                return tip_y
+    return None
 def Fishing_DetectBobber(screenshot):
     t = loadShapeTemplate("fishing/bobber")
     bobber = t['gray']

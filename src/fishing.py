@@ -9,8 +9,11 @@ resources/database.json (fish.*); this file only holds the screen coordinates an
 """
 import math
 import os
+import queue
 import random
 import re
+import struct
+import subprocess
 import threading
 import time
 from collections import deque
@@ -26,6 +29,7 @@ FISH_DATA = DATABASE["fish"]
 FISHING_CAST = FISH_DATA["cast"]
 FISH_SPECIES = {species["id"]: species for species in FISH_DATA["species"]}
 RIGS = FISH_DATA["rigs"]
+RODS = FISH_DATA["rods"]
 BAIT_ID_OF_NAME = {bait["nameTemplate"].split("/")[-1]: bait_id
                    for bait_id, bait in FISH_DATA["baits"].items() if bait.get("nameTemplate")}
 FISH_CATEGORIES = ["鲈鱼", "雅罗", "鲶鱼", "鳟鱼", "鳗鱼", "三文鱼", "杂鱼"] # The catch screen's names of the fish (fishing/<name>.png).
@@ -41,6 +45,14 @@ BAIT_TILE_COUNT = 4 # Tiles that fit in the row.
 BAIT_TILE_MIN_FRACTION = 0.2 # Share of dark navy pixels there when a tile is shown (0.54 and 0.84 seen, 0.0 without).
 RIG_NAME_ROI = [[340, 712, 260, 68]] # The name of the selected rig, with a margin.
 RIG_TILE_ROW_ROI = [[90, 1050, 420, 180]] # The row of held rigs; a tile shows its picture only while it is not the selected one.
+ROD_NAME_ROI = RIG_NAME_ROI # The rod tab shows the selected rod where the rig tab shows the rig.
+ROD_TILE_ROW_ROI = RIG_TILE_ROW_ROI
+# The tackle kinds of the change-tackle window besides the bait: the tab to open, the table of the kind, the name area
+# and the row of held tiles, the bait key that names the wanted one and the default of the database.
+TACKLE_KINDS = {
+    "rig": {"tab": "fishing/tab_rig", "items": RIGS, "nameRoi": RIG_NAME_ROI, "tileRow": RIG_TILE_ROW_ROI, "baitKey": "rig", "default": FISH_DATA["defaultRig"]},
+    "rod": {"tab": "fishing/tab_rod", "items": RODS, "nameRoi": ROD_NAME_ROI, "tileRow": ROD_TILE_ROW_ROI, "baitKey": "rod", "default": FISH_DATA["defaultRod"]},
+}
 FISHING_SCREEN_WAIT_S = 15 # Seconds to wait for the cast screen after pressing "fish".
 LAKE_SHORE_LOOKS = 3 # Looks (a second apart) at a dungeon screen without the fish icon before walking to the lake.
 TACKLE_BUTTON = [516, 1529] # The bait icon at the bottom of the fishing screen, opens the window.
@@ -54,7 +66,16 @@ NO_VIBRATION_GIVE_UP_S = 90 # Cast again when the game has not vibrated once by 
 GIVE_UP_AFTER_CAST_S = 180 # Nothing hooked this long after the cast: start over.
 GIVE_UP_AFTER_PULL_S = 30 # Pulled, but still not hooked this long after the first pull: start over.
 BIG_HOOK_SINK_S = 0.3 # A hard-mouthed fish bites by sinking the bobber for a while and letting it pop back: pull only when the bobber is still under this many seconds after it was seen gone, a dip that comes right back is waited out.
-WAIT_WATCH_S = 6 # Between two rounds of the loop, poll only the bobber for this long (a round takes about 2 s on its own).
+WAIT_BUTTON_ROI = [[20, 1420, 190, 190]] # Where the circled X (reel in) shows on the waiting screen; matching only there is quick.
+CAST_BUTTON_ROI = [[330, 1150, 240, 180]] # The cast button (always at 449,1235) and the catch confirmation (438,1509): a match over the whole
+CATCH_BUTTON_ROI = [[320, 1450, 240, 120]] # screen takes 0.2 s each, in these corners about a hundredth of that.
+GENERAL_CHECK_EVERY_S = 20 # While the fishing screens keep coming, the general handlers (retry dialog, lake shore, town, time leap) still look this often.
+BITE_CAPTURE_WORKERS = 3 # Screenshots taken at the same time while waiting for a bite: the device gives about 1.9 a second with one, 3.7 with three.
+BITE_CAPTURE_STAGGER_S = 0.18 # The workers start this far apart so the frames come evenly.
+REEL_START_TIP_Y = 120 # The rod tip height taken for the first moments of a reel, until the first reading comes: turn at the normal speed.
+PULL_HOOK_WAIT_S = 4 # After a pull, a fish that is on shows the reel control within about this long; later it was a miss.
+REEL_CONTROL_ROI = [[345, 1140, 210, 210]] # The reel control (knob at 450,1245, ring up to 105 px around it).
+WAIT_ROUND_S = 0.5 # The waiting loop looks at the other things (vibration, lifts, give-ups) this often; a bite wakes it at once.
 SINKING_WATCH_S = 4 #While the bobber is dipping, watch it closely for this long so the pull is not late.
 PROBE_SINK_FRACTION = 0.7 # Probe: the bobber is sinking when its coloured pixels fall below this share of the usual count.
 BOBBER_STRIP_ROI = [[250, 500, 400, 600]] # Where the bobber floats while waiting.
@@ -73,7 +94,7 @@ REEL_SLOW_TIP_Y = 100 # Rod tip height under which the tension counts as high.
 REEL_FAST_TIP_Y = 150 # Rod tip height from which the tension counts as low (tips seen while reeling: 68 strong ... 268 slack).
 REEL_RELEASE_TIP_Y = 30 # Rod tip height under which the rod is bent too hard (or it arches out of the screen, tip unreadable): lift the finger so the fish takes line and the tension drops.
 REEL_RELEASE_S = 0.1 # How long the finger is lifted at a time (one adb command, no screenshot meanwhile): a fish ran from 4 m to 20 m while the lift was watched, which took about a second.
-REEL_RELEASE_ROUNDS = 3 # Lifts in a row for one hard pull before reeling on anyway.
+REEL_RELEASE_GAP_S = 0.1 # The finger stays down this long after a lift, before the next reading is waited for; the lifts go on, without a limit, while the rod is read as bent too hard.
 REEL_GONE_FRAMES = 3 # The reel control counts as gone when this many fresh frames in a row do not show it (the detection flickers).
 REEL_FRESH_TIMEOUT_S = 1.5 # Longest wait for a new tension reading after the finger was lifted.
 
@@ -95,12 +116,12 @@ def CastCells(species):
     return [(area["direction"], tuple(FISHING_CAST["castSeconds"][area["distance"]]), area["distance"]) for area in species["bestAreas"]]
 
 
-def RigPreference(wanted):
-    # Rig ids in the order to try: the wanted one, then the next smaller ones, then the larger ones. A rig
-    # without pictures yet is skipped, since it cannot be recognised.
-    size = RIGS[wanted]["size"]
-    others = sorted((rig_id for rig_id in RIGS if rig_id != wanted), key=lambda rig_id: (RIGS[rig_id]["size"] > size, abs(RIGS[rig_id]["size"] - size)))
-    return [rig_id for rig_id in [wanted] + others if RIGS[rig_id].get("tileTemplate")]
+def TacklePreference(items, wanted):
+    # Ids of a tackle table (rigs, rods) in the order to try: the wanted one, then the next smaller ones, then the
+    # larger ones. An item without pictures yet is skipped, since it cannot be recognised.
+    size = items[wanted]["size"]
+    others = sorted((item_id for item_id in items if item_id != wanted), key=lambda item_id: (items[item_id]["size"] > size, abs(items[item_id]["size"] - size)))
+    return [item_id for item_id in [wanted] + others if items[item_id].get("tileTemplate")]
 
 
 def ReelPointDelay(rod_tip_y, by_tension):
@@ -131,6 +152,7 @@ def RunFishing(env):
     DigWormsRound = env.DigWormsRound
     FindCoordsOrElseExecuteFallbackAndWait = env.FindCoordsOrElseExecuteFallbackAndWait
     GAME_PACKAGE = env.GAME_PACKAGE
+    GetADBPath = env.GetADBPath
     Press = env.Press
     RestartSignal = env.RestartSignal
     RestartableSequenceExecution = env.RestartableSequenceExecution
@@ -167,6 +189,7 @@ def RunFishing(env):
         skip_view_swipes=False, # True after a cast was cancelled by the timeout: nothing moved the view since, so the next cast needs no swipes.
         recast_at_once=False, # Set when a cast landed near for a fish that is not found near.
         finger_held=False, # True when the reel stick is already pressed (at the first sight of the reel screen after a pull), so the fish cannot run off before the reeling starts.
+        wait_log_at=0, # When the waiting message was last logged.
         worm_rounds_done=0, # Dig rounds of this quest run (setting.DIG_WORMS_ROUNDS is the limit).
     )
     # The state of the cast in the water, set again by every cast.
@@ -178,7 +201,7 @@ def RunFishing(env):
         bobber_pixels=[], probed_this_dip=False, bobber_was_gone=False, # Coloured pixels of the bobber seen since the cast; one probing lift per dip.
         lifts=0, pulls=0, # DEBUG [FISHLOG] counters.
         first_pull_at=None,
-        trace=deque(maxlen=60), vib_times=[], # DEBUG [FISHLOG] diagnostics for the pulls: (time, bobber pixels, gone) samples and when the game vibrated.
+        trace=deque(maxlen=120), vib_times=[], # DEBUG [FISHLOG] diagnostics for the pulls: (time, bobber pixels, gone) samples and when the game vibrated.
     )
 
     # ---- The catch screen ----
@@ -234,11 +257,11 @@ def RunFishing(env):
         scores = [(float(cv2.matchTemplate(area, TextMask(LoadTemplateImage(template)), cv2.TM_CCOEFF_NORMED).max()), name, template)
                   for template, name in BAIT_NAME_TO_SETUP]
         return max(scores)
-    def MatchRigName(scn):
-        # Match the name of the selected rig in the open change-tackle window: (score, rig id).
-        area = TextMask(CutRoI(scn, RIG_NAME_ROI))
-        return max((float(cv2.matchTemplate(area, TextMask(LoadTemplateImage(rig["nameTemplate"])), cv2.TM_CCOEFF_NORMED).max()), rig_id)
-                   for rig_id, rig in RIGS.items() if rig.get("nameTemplate"))
+    def MatchTackleName(scn, kind):
+        # Match the name of the selected rig or rod in the open change-tackle window: (score, item id).
+        area = TextMask(CutRoI(scn, TACKLE_KINDS[kind]["nameRoi"]))
+        return max((float(cv2.matchTemplate(area, TextMask(LoadTemplateImage(item["nameTemplate"])), cv2.TM_CCOEFF_NORMED).max()), item_id)
+                   for item_id, item in TACKLE_KINDS[kind]["items"].items() if item.get("nameTemplate"))
     def BaitsHeld(scn, roi=None):
         # The row of held baits in the change-tackle window shows one tile per bait and nothing when there is none.
         hsv = cv2.cvtColor(CutRoI(scn, roi or BAIT_TILE_ROI), cv2.COLOR_BGR2HSV)
@@ -251,28 +274,33 @@ def RunFishing(env):
         x, y, w, h = BaitTileRoi(index)[0]
         Press([x + w // 2, y + h // 2])
         Sleep(1)
-    def ChooseRig():
-        # In the open change-tackle window, select the rig that goes with the bait selected last (the bait's "rig",
-        # else fish.defaultRig); when it is not held, the next smaller one, and so on. Then show the bait tab again.
-        # Tabs and tiles are found by their pictures.
+    def ChooseTackle(kind):
+        # In the open change-tackle window, select the rig or rod ("rig", "rod") that goes with the bait selected last (the
+        # bait's own entry, else the database default); when it is not held, the next smaller one, and so on. Tabs and
+        # tiles are found by their pictures.
+        spec = TACKLE_KINDS[kind]
         bait = FISH_DATA["baits"].get(BAIT_ID_OF_NAME.get(run.current_bait), {})
-        wanted = bait.get("rig", FISH_DATA["defaultRig"])
-        if pos := CheckIf(ScreenShot(), "fishing/tab_rig"):
+        wanted = bait.get(spec["baitKey"], spec["default"])
+        if pos := CheckIf(ScreenShot(), spec["tab"]):
             Press(pos)
             Sleep(1)
-        score, held = MatchRigName(ScreenShot())
-        for candidate in RigPreference(wanted):
+        score, held = MatchTackleName(ScreenShot(), kind)
+        for candidate in TacklePreference(spec["items"], wanted):
             if score >= BAIT_NAME_MIN_SCORE and held == candidate:
-                logger.info(f"Rig {candidate} is selected already (wanted {wanted}).")
+                logger.info(f"{kind} {candidate} is selected already (wanted {wanted}).")
                 break
-            if pos := CheckIf(ScreenShot(), RIGS[candidate]["tileTemplate"], RIG_TILE_ROW_ROI):
+            if pos := CheckIf(ScreenShot(), spec["items"][candidate]["tileTemplate"], spec["tileRow"]):
                 Press(pos)
                 Sleep(1)
-                score, held = MatchRigName(ScreenShot())
-                logger.info(f"Rig selected: wanted {wanted}, tried {candidate}, now {held} (score {score:.2f}).")
+                score, held = MatchTackleName(ScreenShot(), kind)
+                logger.info(f"{kind} selected: wanted {wanted}, tried {candidate}, now {held} (score {score:.2f}).")
                 break
         else:
-            logger.info(f"No rig of the preference list for {wanted} is held (selected: {held}, score {score:.2f}), keeping it.")
+            logger.info(f"No {kind} of the preference list for {wanted} is held (selected: {held}, score {score:.2f}), keeping it.")
+    def ChooseGear():
+        # The rig and the rod for the bait just selected, then the bait tab again (the window is left on it).
+        ChooseTackle("rig")
+        ChooseTackle("rod")
         if pos := CheckIf(ScreenShot(), "fishing/tab_bait"):
             Press(pos)
             Sleep(1)
@@ -297,13 +325,19 @@ def RunFishing(env):
         PressBaitTile(best[1] if best else 0)
         run.current_bait = best[3].split('/')[-1] if best else None
         if best:
-            ChooseRig()
+            ChooseGear()
         return best[2] if best else None
+    def OpenTackleWindow():
+        # Open the change-tackle window on its bait tab: the game opens it on the tab it was left on (the rig or the rod tab).
+        Press(TACKLE_BUTTON)
+        Sleep(2)
+        if pos := CheckIf(ScreenShot(), "fishing/tab_bait"):
+            Press(pos)
+            Sleep(1)
     def ReadBaitSetup():
         # Open the change-tackle window, select the held bait for the most valuable fish, close the window. Returns
         # the fish id to fish for with it (a key of fish.baitTarget), None when no held bait is a known one.
-        Press(TACKLE_BUTTON)
-        Sleep(2)
+        OpenTackleWindow()
         name = ChooseBait()
         Press(TACKLE_CLOSE_BUTTON)
         Sleep(2)
@@ -375,27 +409,98 @@ def RunFishing(env):
     def BobberGone(scn):
         area = CutRoI(scn, BOBBER_STRIP_ROI)
         return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(area)
-    def WatchSinkingBobber():
-        # The full loop takes seconds per round, so poll only the bobber while it is dipping.
+    def CaptureFrame():
+        # One raw screenshot (the same call as ScreenShot, without the foreground check), cut at once to the bobber strip, to the
+        # corner where the reel-in button shows and to the reel control. None when it failed.
+        command = [GetADBPath(setting), "-s", setting._ADBDEVICE.serial, "exec-out",
+                   "screencap 2>/dev/null" if runtimeContext._SKIP_SCREENSHOT_WARNING else "screencap"]
+        raw = subprocess.run(command, capture_output=True, timeout=15, creationflags=CREATE_NO_WINDOW).stdout
+        if len(raw) < 12:
+            return None
+        width, height, underscore = struct.unpack("<III", raw[:12])
+        if not (0 < width <= 16384 and 0 < height <= 16384) or len(raw) - 12 < width * height * 4:
+            return None
+        image = np.frombuffer(raw, np.uint8, count=width * height * 4, offset=12).reshape((height, width, 4))
+        if (height, width) == (900, 1600):
+            image = image.transpose(1, 0, 2)
+        if image.shape[:2] != (1600, 900):
+            return None
+        sx, sy, sw, sh = BOBBER_STRIP_ROI[0]
+        bx, by, bw, bh = WAIT_BUTTON_ROI[0]
+        kx, ky, kw, kh = REEL_CONTROL_ROI[0]
+        return (cv2.cvtColor(image[sy:sy + sh, sx:sx + sw], cv2.COLOR_RGBA2BGR),
+                cv2.cvtColor(image[by:by + bh, bx:bx + bw], cv2.COLOR_RGBA2BGR),
+                cv2.cvtColor(image[ky:ky + kh, kx:kx + kw], cv2.COLOR_RGBA2BGR))
+    def StartBiteWatch():
+        # While the line is in the water, workers keep taking screenshots (several at once, taking and transferring is the slow
+        # part) and one analyzer thread reads the bobber on them in the order they were taken. What it sees is left in
+        # watch.bite (the newest "gone" beats a "sinking") and wakes the waiting loop at once.
+        watch = SimpleNamespace(stop=threading.Event(), frames=queue.Queue(), bite=None, bite_event=threading.Event(),
+                                usual=None, on_screen=True, last_frame_at=time.time(), reeling=False)
+        button = LoadTemplateImage("fishing/striking")
+        def Stopped():
+            return watch.stop.is_set() or GlobalStopEvent.is_set()
+        def Capture(delay):
+            time.sleep(delay)
+            while not Stopped():
+                started = time.time()
+                try:
+                    frame = CaptureFrame()
+                except Exception as error:
+                    logger.debug(f"[FISHLOG] bobber screenshot failed: {error}") # DEBUG LOG [FISHLOG]
+                    frame = None
+                if frame is None:
+                    time.sleep(0.3)
+                    continue
+                watch.frames.put((started, frame))
+        def Analyze():
+            last_started, misses = 0, 0
+            while not Stopped():
+                try:
+                    started, (strip, corner, control) = watch.frames.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if started < last_started: # An older frame that arrived late.
+                    continue
+                last_started = started
+                watch.last_frame_at = time.time()
+                watch.reeling = Fishing_IsReeling(control, (REEL_CONTROL_ROI[0][0], REEL_CONTROL_ROI[0][1]))
+                if cv2.matchTemplate(corner, button, cv2.TM_CCOEFF_NORMED).max() < 0.8:
+                    misses += 1
+                    if misses >= 2: # Not the waiting screen any more (a fish on, a dialog): the main loop takes over.
+                        watch.on_screen = False
+                    continue
+                misses = 0
+                pixels = Fishing_BobberColorPixels(strip)
+                gone = Fishing_DetectBobber(strip)[0] == [] and pixels < BOBBER_MIN_COLOR_PIXELS
+                usual = float(np.median(cast.bobber_pixels)) if len(cast.bobber_pixels) >= 5 else None
+                sinking = usual is not None and not gone and pixels < PROBE_SINK_FRACTION * usual
+                cast.trace.append((time.time(), pixels, gone)) # DEBUG LOG [FISHLOG]
+                if usual is not None and abs(pixels - usual) > 0.15 * usual: # DEBUG LOG [FISHLOG]
+                    logger.debug(f"[FISHLOG] bobber pixels {pixels} (usual {usual:.0f}) at {time.time() - cast.started_at:.0f}s") # DEBUG LOG [FISHLOG]
+                if not sinking and not gone:
+                    cast.bobber_pixels.append(pixels)
+                    cast.probed_this_dip = False
+                watch.usual = usual
+                if gone or sinking:
+                    if watch.bite is None or (gone and watch.bite.kind == "sinking"):
+                        watch.bite = SimpleNamespace(kind="gone" if gone else "sinking", pixels=pixels, usual=usual)
+                    watch.bite_event.set()
+        for k in range(BITE_CAPTURE_WORKERS):
+            threading.Thread(target=Capture, args=(k * BITE_CAPTURE_STAGGER_S,), daemon=True).start()
+        threading.Thread(target=Analyze, daemon=True).start()
+        return watch
+    def WatchSinkingBobber(watch):
+        # The bobber is dipping: wait for the analyzer to see it gone.
         end = time.time() + SINKING_WATCH_S
-        while time.time() < end:
-            scn = ScreenShot()
-            gone = BobberGone(scn)
-            cast.trace.append((time.time(), Fishing_BobberColorPixels(CutRoI(scn, BOBBER_STRIP_ROI)), gone)) # DEBUG LOG [FISHLOG]
-            if gone:
+        while time.time() < end and watch.on_screen and not GlobalStopEvent.is_set():
+            bite = watch.bite
+            if bite is not None and bite.kind == "gone":
+                watch.bite = None
+                watch.bite_event.clear()
                 return True
+            time.sleep(0.05)
         return False
-    def WatchBobberBetweenRounds(usual):
-        # A round of the main loop takes seconds, so between two rounds only the bobber is polled (a screenshot and its
-        # coloured pixels, about 0.7 s each): return as soon as it dips or is gone, the next round then acts on it.
-        end = time.time() + WAIT_WATCH_S
-        while time.time() < end and not GlobalStopEvent.is_set():
-            area = CutRoI(ScreenShot(), BOBBER_STRIP_ROI)
-            pixels = Fishing_BobberColorPixels(area)
-            gone = Fishing_DetectBobber(area)[0] == [] and pixels < BOBBER_MIN_COLOR_PIXELS
-            cast.trace.append((time.time(), pixels, gone)) # DEBUG LOG [FISHLOG]
-            if gone or (usual is not None and pixels < PROBE_SINK_FRACTION * usual):
-                return
     def SecondsSinceVibration():
         # The game vibrates when a fish touches the bait. Android keeps the recent vibrations with their start
         # time on the device clock, so compare with the device's own clock. None when there is none.
@@ -454,8 +559,7 @@ def RunFishing(env):
         run.bait_swaps += 1
         run.bait_read = False
         logger.info("尝试在更换钓具里换一种鱼饵.")
-        Press(TACKLE_BUTTON)
-        Sleep(2)
+        OpenTackleWindow()
         if BaitsHeld(ScreenShot()):
             ChooseBait()
         else:
@@ -604,7 +708,7 @@ def RunFishing(env):
         CheckLanding()
         Sleep(5)
     def HandleCastScreen(scn):
-        if not CheckIf(scn, "fishing/cast"):
+        if not CheckIf(scn, "fishing/cast", CAST_BUTTON_ROI):
             return False
         if not run.bait_read:
             # Before the first cast, and after the bait changed: read the bait.
@@ -637,7 +741,7 @@ def RunFishing(env):
         run.skip_view_swipes = not view_moved # Cancelling the cast does not move the view.
         Press(pos)
         Sleep(5)
-    def PullRod(elapsed, since, big_hook):
+    def PullRod(elapsed, since, big_hook, watch):
         cast.pulls += 1 # DEBUG LOG [FISHLOG]
         logger.debug(f"[FISHLOG] pull #{cast.pulls} at {elapsed:.0f}s, lifts so far {cast.lifts}, last vibration {since if since is None else round(since)}s ago, vibrated since last pull/cast={since is not None and since < time.time() - cast.vibration_floor}") # DEBUG LOG [FISHLOG]
         logger.info("拉杆!")
@@ -653,66 +757,91 @@ def RunFishing(env):
         else:
             DeviceShell("input swipe 450 700 450 50 100")
         pulled_at = cast.vibration_floor = time.time()
-        while time.time() - pulled_at < 4:
-            if Fishing_IsReeling(ScreenShot()):
-                # Hold the stick without turning it at once: the line stays as it is, the fish cannot run off with it.
+        # Wait for the reel control to come up (the watch threads see it), then press the stick on it: a press that began before
+        # the control was there did not turn the reel at all (the fish stayed where it was for minutes). With no fish on, nothing
+        # was pressed and nothing has to be let go.
+        while time.time() - pulled_at < PULL_HOOK_WAIT_S and not GlobalStopEvent.is_set():
+            if watch.reeling:
                 DeviceShell(f"input motionevent DOWN {REEL_CIRCLE[0][0]} {REEL_CIRCLE[0][1]}")
                 run.finger_held = True
                 logger.debug(f"[FISHLOG] pull #{cast.pulls} hooked: reel screen {time.time() - pulled_at:.1f}s after the pull") # DEBUG LOG [FISHLOG]
-                break
-        else:
-            logger.debug(f"[FISHLOG] pull #{cast.pulls} missed: no reel screen within 4 s") # DEBUG LOG [FISHLOG]
+                return
+            time.sleep(0.03)
+        logger.debug(f"[FISHLOG] pull #{cast.pulls} missed: no reel screen within {PULL_HOOK_WAIT_S} s") # DEBUG LOG [FISHLOG]
+    def PullOnSink(elapsed, since, big_hook, watch):
+        # The bobber is gone: pull. A hard-mouthed fish bites by sinking the bobber for a while and letting it pop back:
+        # pull only when the bobber is still under after BIG_HOOK_SINK_S, a dip that comes right back is waited out.
+        if big_hook:
+            Sleep(BIG_HOOK_SINK_S)
+            if not BobberGone(ScreenShot()):
+                logger.debug(f"[FISHLOG] bobber dipped and came back within {BIG_HOOK_SINK_S} s at {elapsed:.0f}s, waiting on") # DEBUG LOG [FISHLOG]
+                return False
+        PullRod(elapsed, since, big_hook, watch)
+        return True
     def HandleWaitScreen(scn):
-        if not (pos := CheckIf(scn, "fishing/striking")):
+        # The line is in the water. This loop stays until the waiting screen is gone or a step ends it: the bobber is watched
+        # all the time by the watch threads (a bite wakes the loop at once), and the loop itself only does what is a matter of
+        # time (vibration, lifts, give-ups), not a trip through every handler of the main loop.
+        if not (pos := CheckIf(scn, "fishing/striking", WAIT_BUTTON_ROI)):
             return False
+        watch = StartBiteWatch()
+        try:
+            while WaitStep(pos, watch):
+                watch.bite_event.wait(WAIT_ROUND_S)
+                if not watch.on_screen or time.time() - watch.last_frame_at > 5:
+                    break
+        finally:
+            watch.stop.set()
+        if run.finger_held:
+            # The pull hooked a fish and holds the stick: reel at once, not after a trip through the main loop.
+            ReelIn(REEL_START_TIP_Y)
+        return True
+    def WaitStep(pos, watch):
+        # One look at the line in the water. True: keep waiting, False: this wait is over (the main loop takes over).
         if run.fishing_setup is None:
             # The task started with the line already in the water: nothing is known about the bait yet. Reel in (no
             # failed cast) and read the bait on the cast screen.
             logger.info("The line is in the water at the start, reeling in to read the bait first.")
             Press(pos)
             Sleep(5)
-            return True
+            return False
         if run.recast_at_once:
             run.recast_at_once = False
             logger.info("The bobber landed too near for this fish, reeling in to cast again.")
             logger.debug(f"[FISHLOG] near landing recast: bobber {cast.landed}, hold {cast.hold_seconds:.1f}s") # DEBUG LOG [FISHLOG]
             ReelInCast(pos, view_moved=False)
-            return True
+            return False
         if cast.first_pull_at is not None and time.time() - cast.first_pull_at > GIVE_UP_AFTER_PULL_S:
             logger.info(f"Still not hooked {GIVE_UP_AFTER_PULL_S} s after the pull, reeling in to start over.")
             logger.debug(f"[FISHLOG] gave up after pull: {time.time() - cast.started_at:.0f}s after cast, pulls {cast.pulls}, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
             cast.first_pull_at = None
             ReelInCast(pos)
-            return True
+            return False
         if time.time() - cast.started_at > GIVE_UP_AFTER_CAST_S:
             logger.info("Nothing after 3 minutes, starting over.")
             logger.debug(f"[FISHLOG] timeout: pulls {cast.pulls}, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
             ReelInCast(pos, view_moved=False)
-            return True
+            return False
         elapsed = time.time() - cast.started_at # DEBUG LOG [FISHLOG]
         techniques = dict(FISH_SPECIES[run.fishing_setup]["techniques"]) # What the fish reacts to (database.json fish.species.*.techniques).
-        if techniques["lure"] and time.time() - cast.last_lift_at >= LIFT_INTERVAL_S: # Lure: lift the rod gently before any bite to move the bobber.
-            LiftRod()
-            cast.last_lift_at = time.time()
-            cast.lifts += 1 # DEBUG LOG [FISHLOG]
-            logger.debug(f"[FISHLOG] gentle lift #{cast.lifts} at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
-            Sleep(1)
-            return True
-        pixels = Fishing_BobberColorPixels(CutRoI(scn, BOBBER_STRIP_ROI))
-        usual = float(np.median(cast.bobber_pixels)) if len(cast.bobber_pixels) >= 5 else None
-        gone = BobberGone(scn)
-        sinking = usual is not None and not gone and pixels < PROBE_SINK_FRACTION * usual
-        cast.trace.append((time.time(), pixels, gone)) # DEBUG LOG [FISHLOG]
-        if usual is not None and abs(pixels - usual) > 0.15 * usual: # DEBUG LOG [FISHLOG]
-            logger.debug(f"[FISHLOG] bobber pixels {pixels} (usual {usual:.0f}) at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
-        if not sinking and not gone:
-            cast.bobber_pixels.append(pixels)
-            cast.probed_this_dip = False
+        bite = watch.bite # What the bobber watch saw since the last step: gone, sinking, or nothing.
+        watch.bite = None
+        watch.bite_event.clear()
+        gone = bite is not None and bite.kind == "gone"
+        sinking = bite is not None and bite.kind == "sinking"
+        pixels, usual = (bite.pixels, bite.usual) if bite is not None else (None, watch.usual)
         if techniques["probe"] and sinking and not cast.probed_this_dip:
             # Probe: lift the rod gently when the bobber starts to sink.
             cast.probed_this_dip = True
             LiftRod()
             logger.debug(f"[FISHLOG] probe lift at {elapsed:.0f}s, bobber pixels {pixels} of usual {usual:.0f}") # DEBUG LOG [FISHLOG]
+            return True
+        if techniques["lure"] and not (gone or sinking) and time.time() - cast.last_lift_at >= LIFT_INTERVAL_S: # Lure: lift the rod gently before any bite to move the bobber (never while it is sinking or gone).
+            LiftRod()
+            cast.last_lift_at = time.time()
+            cast.lifts += 1 # DEBUG LOG [FISHLOG]
+            logger.debug(f"[FISHLOG] gentle lift #{cast.lifts} at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
+            Sleep(1)
             return True
         since = SecondsSinceVibration()
         newest_vibration = since is not None and (cast.seen_vibration_age is None or since < cast.seen_vibration_age - 1)
@@ -725,13 +854,13 @@ def RunFishing(env):
             logger.info(f"No vibration {elapsed:.0f}s after the cast, casting again.")
             logger.debug(f"[FISHLOG] no vibration give-up: lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
             ReelInCast(pos, view_moved=False)
-            return True
+            return False
         give_up_s = FISH_SPECIES[run.fishing_setup].get("giveUpAfterVibrationS", FISHING_CAST["giveUpAfterVibrationS"])
         if give_up_s and cast.vibrated and cast.pulls == 0 and since is not None and give_up_s < since < elapsed:
             logger.info(f"The last vibration was {since:.0f}s ago and the bobber never sank enough to pull, the bait is probably eaten, casting again.")
             logger.debug(f"[FISHLOG] vibration give-up: {elapsed:.0f}s after cast, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
             ReelInCast(pos, view_moved=False)
-            return True
+            return False
         if techniques["early_hook"] and newest_vibration and since < elapsed and not gone:
             # Early hook: lift the rod gently as soon as the game vibrates, before the bobber shows a bite.
             LiftRod()
@@ -742,22 +871,16 @@ def RunFishing(env):
             return True
         cast.seen_vibration_age = since # DEBUG LOG [FISHLOG]
         if sinking:
-            gone = WatchSinkingBobber()
+            gone = WatchSinkingBobber(watch)
         if gone != cast.bobber_was_gone: # DEBUG LOG [FISHLOG]
             logger.debug(f"[FISHLOG] bobber {'sunk' if gone else 'back'} at {elapsed:.0f}s, vibration {since if since is None else round(since)}s ago") # DEBUG LOG [FISHLOG]
             cast.bobber_was_gone = gone # DEBUG LOG [FISHLOG]
         # The bobber has sunk: pull. (The vibration is only logged for now, it does not gate the pull.)
-        if gone and techniques["big_hook"]:
-            Sleep(BIG_HOOK_SINK_S)
-            if not BobberGone(ScreenShot()):
-                logger.debug(f"[FISHLOG] bobber dipped and came back within {BIG_HOOK_SINK_S} s at {elapsed:.0f}s, waiting on") # DEBUG LOG [FISHLOG]
-                return True
-        if gone:
-            PullRod(elapsed, since, techniques["big_hook"])
-        else:
-            if run.tick % 15 == 0:
-                logger.info("等待着猎物...")
-            WatchBobberBetweenRounds(usual)
+        if gone and PullOnSink(elapsed, since, techniques["big_hook"], watch):
+            return False
+        if time.time() - run.wait_log_at > 30:
+            logger.info("等待着猎物...")
+            run.wait_log_at = time.time()
         return True
 
     # -- The catch screen --
@@ -789,7 +912,7 @@ def RunFishing(env):
             summary_events=summary_events,
         )
     def HandleCatchScreen(scn):
-        if not Press(CheckIf(scn, "fishing/CloseFishInfo")):
+        if not Press(CheckIf(scn, "fishing/CloseFishInfo", CATCH_BUTTON_ROI)):
             return False
         LogCatch(scn)
         Sleep(5)
@@ -801,17 +924,17 @@ def RunFishing(env):
         # so the time is exact.
         x, y = REEL_CIRCLE[0]
         DeviceShell(f"input motionevent UP {x} {y}; sleep {REEL_RELEASE_S}; input motionevent DOWN {x} {y}")
-    def ReelUntilLost(scn, by_tension):
+    def ReelUntilLost(start_tip, by_tension):
         # Two jobs run side by side. The watcher thread keeps taking fresh screenshots and publishes the rod tip height (the
         # tension) and whether the reel control is still there. This thread only turns the stick and looks at the newest
         # reading as often as the tension calls for: with a slack rod a whole circle goes out in one adb command and the
         # reading is looked at after it; with a tight rod the reading is looked at after every point, and the slower the
         # tighter. Bent hard: hold the finger still until it eases; bent very hard or out of the screen: lift the finger so
         # the fish takes line. Reel until the reel control is gone, however long it takes. Returns when the reel started and
-        # the last (seconds, rod tip height) pairs of the reel.
+        # the last (seconds, rod tip height) pairs of the reel. start_tip: the rod tip height known at the start.
         reel_started = time.time()
         recent_reel_frames = deque(maxlen=8) # DEBUG LOG [FISHLOG]
-        tension = SimpleNamespace(tip=Fishing_RodTipY(scn), seq=0, reeling=True)
+        tension = SimpleNamespace(tip=start_tip, seq=0, reeling=True)
         stop_watching = threading.Event()
         def Watch():
             sampled = set() # TEMPORARY [FISHLOG] calibration: which kinds of rod tip reading were saved during this reel.
@@ -849,28 +972,23 @@ def RunFishing(env):
                 time.sleep(0.05)
         watcher = threading.Thread(target=Watch, daemon=True)
         watcher.start()
-        point, released = 0, 0 # Next point of the circle; lifts in a row for the present hard pull.
+        point = 0 # Next point of the circle.
         try:
             while tension.reeling and not GlobalStopEvent.is_set():
                 rod_tip_y, seq = tension.tip, tension.seq
                 if rod_tip_y is None or rod_tip_y < REEL_RELEASE_TIP_Y:
-                    # Bent too hard, or out of the screen: let the fish take line instead of holding against it. An unreadable
-                    # rod is reeled on after the lifts, a bent one is held until it eases.
-                    if released < REEL_RELEASE_ROUNDS:
-                        ReleaseStick()
-                        released += 1
-                        point = 0
-                        logger.debug(f"[FISHLOG] released the stick {released} times, rod tip was {rod_tip_y}") # DEBUG LOG [FISHLOG]
-                        WaitNewReading(seq)
-                        continue
-                    if rod_tip_y is not None:
-                        WaitNewReading(seq)
-                        continue
+                    # Bent too hard, or out of the screen: let the fish take line instead of holding against it, once for every
+                    # new reading (a reading is some 0.6 s old, a second lift on the same one would only let out more line), as
+                    # often as the readings say so.
+                    ReleaseStick()
+                    point = 0
+                    logger.debug(f"[FISHLOG] released the stick, rod tip was {rod_tip_y}") # DEBUG LOG [FISHLOG]
+                    time.sleep(REEL_RELEASE_GAP_S)
+                    WaitNewReading(seq)
+                    continue
                 elif rod_tip_y < ROD_TOO_BENT_TIP_Y:
                     WaitNewReading(seq) # Held still until the tension eases.
                     continue
-                else:
-                    released = 0
                 delay = ReelPointDelay(rod_tip_y, by_tension)
                 if delay == REEL_POINT_DELAY_FAST_S:
                     # Slack: one whole circle in one adb command, then the newest reading.
@@ -903,26 +1021,41 @@ def RunFishing(env):
             logger.info(f"[FISHLOG] reel ended after {reel_seconds:.0f}s with a catch") # DEBUG LOG [FISHLOG]
         else:
             logger.info(f"[FISHLOG] reel ended after {reel_seconds:.0f}s WITHOUT a catch (line broke or fish escaped), rod tips {[frame[1] for frame in recent_reel_frames]}") # DEBUG LOG [FISHLOG]
-    def HandleReelScreen(scn):
-        if not Fishing_IsReeling(scn):
-            return False
+    def ReelIn(start_tip):
+        # The fish is on: reel it in (the stick is held already when the pull saw the reel control come up), then report.
         cast.first_pull_at = None
         if not run.finger_held:
             DeviceShell(f"input motionevent DOWN {REEL_CIRCLE[0][0]} {REEL_CIRCLE[0][1]}")
         run.finger_held = False
         by_tension = bool(FISH_SPECIES[run.fishing_setup].get("reelByTension", True))
-        reel_started, recent_reel_frames = ReelUntilLost(scn, by_tension)
+        reel_started, recent_reel_frames = ReelUntilLost(start_tip, by_tension)
         DeviceShell(f"input motionevent UP {REEL_CIRCLE[0][0]} {REEL_CIRCLE[0][1]}")
         LogReelResult(reel_started, recent_reel_frames)
+    def HandleReelScreen(scn):
+        if not Fishing_IsReeling(scn):
+            return False
+        ReelIn(Fishing_RodTipY(scn))
         return True
 
-    # ---- The main loop: the first handler that knows the screen acts on it ----
-    HANDLERS = (HandleRetry, HandleLakeShore, HandleTown, HandleTimeLeap, HandleCastScreen, HandleWaitScreen,
-                HandleCatchScreen, HandleReelScreen)
+    # ---- The main loop ----
+    # Two groups of handlers. The fishing screens (reel, wait, catch, cast) are what a run sees nearly all the time and each is
+    # told apart by a quick match in a corner, so they go first. Everything else (retry dialog, lake shore, town, time leap) is
+    # for the odd screens, matched over the whole screen (about 0.2 s per template), and only runs when no fishing screen was
+    # there, and anyway every GENERAL_CHECK_EVERY_S seconds.
+    FISHING_HANDLERS = (HandleReelScreen, HandleWaitScreen, HandleCatchScreen, HandleCastScreen)
+    GENERAL_HANDLERS = (HandleRetry, HandleLakeShore, HandleTown, HandleTimeLeap)
+    general_checked_at = 0
     while 1:
         run.tick += 1
         if GlobalStopEvent.is_set():
             raise StopRequested()
         scn = ScreenShot()
-        if not any(handler(scn) for handler in HANDLERS):
+        if time.time() - general_checked_at >= GENERAL_CHECK_EVERY_S:
+            general_checked_at = time.time()
+            if any(handler(scn) for handler in GENERAL_HANDLERS):
+                continue
+        if any(handler(scn) for handler in FISHING_HANDLERS):
+            continue
+        general_checked_at = time.time()
+        if not any(handler(scn) for handler in GENERAL_HANDLERS):
             Sleep(1)
