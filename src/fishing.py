@@ -50,8 +50,8 @@ ROD_TILE_ROW_ROI = RIG_TILE_ROW_ROI
 # The tackle kinds of the change-tackle window besides the bait: the tab to open, the table of the kind, the name area
 # and the row of held tiles, the bait key that names the wanted one and the default of the database.
 TACKLE_KINDS = {
-    "rig": {"tab": "fishing/tab_rig", "items": RIGS, "nameRoi": RIG_NAME_ROI, "tileRow": RIG_TILE_ROW_ROI, "baitKey": "rig", "default": FISH_DATA["defaultRig"]},
-    "rod": {"tab": "fishing/tab_rod", "items": RODS, "nameRoi": ROD_NAME_ROI, "tileRow": ROD_TILE_ROW_ROI, "baitKey": "rod", "default": FISH_DATA["defaultRod"]},
+    "rig": {"tab": "fishing/tab_rig", "items": RIGS, "nameRoi": RIG_NAME_ROI, "tileRow": RIG_TILE_ROW_ROI, "key": "rig", "default": FISH_DATA["defaultRig"]},
+    "rod": {"tab": "fishing/tab_rod", "items": RODS, "nameRoi": ROD_NAME_ROI, "tileRow": ROD_TILE_ROW_ROI, "key": "rod", "default": FISH_DATA["defaultRod"]},
 }
 FISHING_SCREEN_WAIT_S = 15 # Seconds to wait for the cast screen after pressing "fish".
 LAKE_SHORE_LOOKS = 3 # Looks (a second apart) at a dungeon screen without the fish icon before walking to the lake.
@@ -78,7 +78,13 @@ REEL_CONTROL_ROI = [[345, 1140, 210, 210]] # The reel control (knob at 450,1245,
 WAIT_ROUND_S = 0.5 # The waiting loop looks at the other things (vibration, lifts, give-ups) this often; a bite wakes it at once.
 SINKING_WATCH_S = 4 #While the bobber is dipping, watch it closely for this long so the pull is not late.
 PROBE_SINK_FRACTION = 0.7 # Probe: the bobber is sinking when its coloured pixels fall below this share of the usual count.
+PROBE_RECOVER_FRACTION = 0.9 # Probe: the bobber is back in place when its coloured pixels are at least this share of the usual count; only then the next probe is allowed.
+SINK_VIBRATION_WINDOW_S = 5 # A dip of the bobber counts as a fish's when the game vibrated within this many seconds of it.
+PROBE_COOLDOWN_S = 3 # Probe: least seconds between two gentle lifts.
 BOBBER_STRIP_ROI = [[250, 500, 400, 600]] # Where the bobber floats while waiting.
+BOBBER_WINDOW_HALF_W = 50 # Its colours are counted only in a window round the place it landed: this many pixels to each side,
+BOBBER_WINDOW_UP = 80 # this many above that place
+BOBBER_WINDOW_DOWN = 60 # and this many below it (the bobber is some 15 x 45 pixels; the rest of the strip holds lights and reflections).
 BOBBER_LANDING_ROI = [[445, 500, 50, 600]] # The bobber floats near the middle of the screen (x 460-473 on the recorded frames). Kept narrow: the warm light of the pier at x 435 would pass for it.
 BOBBER_RED_EXCESS = 3 # The bobber's head is redder than the water: red above blue by more than this.
 BOBBER_MIN_RED_PIXELS = 2 # Red pixels the head shows at least; a far cast shrinks it to 2-3 pixels (14-200 for the near ones).
@@ -116,12 +122,10 @@ def CastCells(species):
     return [(area["direction"], tuple(FISHING_CAST["castSeconds"][area["distance"]]), area["distance"]) for area in species["bestAreas"]]
 
 
-def TacklePreference(items, wanted):
-    # Ids of a tackle table (rigs, rods) in the order to try: the wanted one, then the next smaller ones, then the
-    # larger ones. An item without pictures yet is skipped, since it cannot be recognised.
-    size = items[wanted]["size"]
-    others = sorted((item_id for item_id in items if item_id != wanted), key=lambda item_id: (items[item_id]["size"] > size, abs(items[item_id]["size"] - size)))
-    return [item_id for item_id in [wanted] + others if items[item_id].get("tileTemplate")]
+def TacklePreference(items, wanted, default):
+    # Ids of a tackle table (rigs, rods) in the order to try: the wanted one, then the default. An item without
+    # pictures yet is skipped, since it cannot be recognised.
+    return [item_id for item_id in dict.fromkeys([wanted, default]) if items[item_id].get("tileTemplate")]
 
 
 def ReelPointDelay(rod_tip_y, by_tension):
@@ -198,10 +202,10 @@ def RunFishing(env):
         last_lift_at=0, # When the rod was last lifted gently.
         vibration_floor=0, # The cast or the last pull: vibrations after it are reported in the log.
         vibrated=False, seen_vibration_age=None, # The game vibrated since the cast; age of the newest vibration already logged.
-        bobber_pixels=[], probed_this_dip=False, bobber_was_gone=False, # Coloured pixels of the bobber seen since the cast; one probing lift per dip.
+        bobber_pixels=[], probed_this_dip=False, bobber_was_gone=False, sink_times=[], sink_counted=False, # Coloured pixels of the bobber seen since the cast; one probing lift per dip.
         lifts=0, pulls=0, # DEBUG [FISHLOG] counters.
         first_pull_at=None,
-        trace=deque(maxlen=120), vib_times=[], # DEBUG [FISHLOG] diagnostics for the pulls: (time, bobber pixels, gone) samples and when the game vibrated.
+        trace=deque(maxlen=120), vib_times=[], # (time, bobber pixels, gone) samples for the pull diagnostics [FISHLOG] and when the game vibrated (also tells which dips are a fish's).
     )
 
     # ---- The catch screen ----
@@ -274,18 +278,21 @@ def RunFishing(env):
         x, y, w, h = BaitTileRoi(index)[0]
         Press([x + w // 2, y + h // 2])
         Sleep(1)
-    def ChooseTackle(kind):
-        # In the open change-tackle window, select the rig or rod ("rig", "rod") that goes with the bait selected last (the
-        # bait's own entry, else the database default); when it is not held, the next smaller one, and so on. Tabs and
-        # tiles are found by their pictures.
+    def WantedTackle(kind, fish_id):
+        # The rig or rod ("rig", "rod") for a fish: the fish's own entry, else its bait's, else the database default.
         spec = TACKLE_KINDS[kind]
         bait = FISH_DATA["baits"].get(BAIT_ID_OF_NAME.get(run.current_bait), {})
-        wanted = bait.get(spec["baitKey"], spec["default"])
+        return FISH_SPECIES[fish_id].get(spec["key"]) or bait.get(spec["key"]) or spec["default"]
+    def ChooseTackle(kind, fish_id):
+        # In the open change-tackle window, select the rig or rod ("rig", "rod") that goes with the fish; when it is not
+        # held, the default one. Tabs and tiles are found by their pictures.
+        spec = TACKLE_KINDS[kind]
+        wanted = WantedTackle(kind, fish_id)
         if pos := CheckIf(ScreenShot(), spec["tab"]):
             Press(pos)
             Sleep(1)
         score, held = MatchTackleName(ScreenShot(), kind)
-        for candidate in TacklePreference(spec["items"], wanted):
+        for candidate in TacklePreference(spec["items"], wanted, spec["default"]):
             if score >= BAIT_NAME_MIN_SCORE and held == candidate:
                 logger.info(f"{kind} {candidate} is selected already (wanted {wanted}).")
                 break
@@ -297,10 +304,10 @@ def RunFishing(env):
                 break
         else:
             logger.info(f"No {kind} of the preference list for {wanted} is held (selected: {held}, score {score:.2f}), keeping it.")
-    def ChooseGear():
-        # The rig and the rod for the bait just selected, then the bait tab again (the window is left on it).
-        ChooseTackle("rig")
-        ChooseTackle("rod")
+    def ChooseGear(fish_id):
+        # The rig and the rod for the fish about to be fished, then the bait tab again (the window is left on it).
+        ChooseTackle("rig", fish_id)
+        ChooseTackle("rod", fish_id)
         if pos := CheckIf(ScreenShot(), "fishing/tab_bait"):
             Press(pos)
             Sleep(1)
@@ -324,8 +331,6 @@ def RunFishing(env):
                 best = (value_of[name], index, name, template)
         PressBaitTile(best[1] if best else 0)
         run.current_bait = best[3].split('/')[-1] if best else None
-        if best:
-            ChooseGear()
         return best[2] if best else None
     def OpenTackleWindow():
         # Open the change-tackle window on its bait tab: the game opens it on the tab it was left on (the rig or the rod tab).
@@ -339,15 +344,18 @@ def RunFishing(env):
         # the fish id to fish for with it (a key of fish.baitTarget), None when no held bait is a known one.
         OpenTackleWindow()
         name = ChooseBait()
-        Press(TACKLE_CLOSE_BUTTON)
-        Sleep(2)
         if name is None:
+            Press(TACKLE_CLOSE_BUTTON)
+            Sleep(2)
             logger.info("The selected bait is not a known one, keeping the current setup.")
             return None
         bait_id = BAIT_ID_OF_NAME.get(run.current_bait)
         targets = BaitTargets(bait_id) if bait_id else [name]
         if len(targets) > 1:
             name = targets[run.target_turn.get(bait_id, 0) % len(targets)]
+        ChooseGear(name) # The tackle depends on the fish, which is known only now.
+        Press(TACKLE_CLOSE_BUTTON)
+        Sleep(2)
         logger.info(f"Fish for {name} with the bait selected.")
         return name
 
@@ -385,8 +393,14 @@ def RunFishing(env):
             return False
         bait_id = BAIT_ID_OF_NAME[run.current_bait]
         run.target_turn[bait_id] = run.target_turn.get(bait_id, 0) + 1
+        previous = run.fishing_setup
         run.fishing_setup = targets[run.target_turn[bait_id] % len(targets)]
         logger.info(f"{FISHING_CAST['speciesTurnCasts']} casts done, changing the target to {run.fishing_setup}.")
+        if any(WantedTackle(kind, previous) != WantedTackle(kind, run.fishing_setup) for kind in TACKLE_KINDS):
+            OpenTackleWindow()
+            ChooseGear(run.fishing_setup)
+            Press(TACKLE_CLOSE_BUTTON)
+            Sleep(2)
         DrawFishingSetup(run.fishing_setup)
         return True
 
@@ -406,9 +420,16 @@ def RunFishing(env):
         if len(xs) < BOBBER_MIN_RED_PIXELS:
             return None
         return (int(xs.mean()) + left, int(ys.mean()) + top)
+    def BobberWindow(strip):
+        # The part of the bobber strip round the place the bobber landed; the whole strip when that is not known.
+        if cast.landed is None:
+            return strip
+        x, y = cast.landed[0] - BOBBER_STRIP_ROI[0][0], cast.landed[1] - BOBBER_STRIP_ROI[0][1]
+        window = strip[max(y - BOBBER_WINDOW_UP, 0):y + BOBBER_WINDOW_DOWN, max(x - BOBBER_WINDOW_HALF_W, 0):x + BOBBER_WINDOW_HALF_W]
+        return window if window.size else strip
     def BobberGone(scn):
         area = CutRoI(scn, BOBBER_STRIP_ROI)
-        return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(area)
+        return Fishing_DetectBobber(area)[0] == [] and not Fishing_BobberVisible(BobberWindow(area))
     def CaptureFrame():
         # One raw screenshot (the same call as ScreenShot, without the foreground check), cut at once to the bobber strip, to the
         # corner where the reel-in button shows and to the reel control. None when it failed.
@@ -471,16 +492,21 @@ def RunFishing(env):
                         watch.on_screen = False
                     continue
                 misses = 0
-                pixels = Fishing_BobberColorPixels(strip)
+                pixels = Fishing_BobberColorPixels(BobberWindow(strip))
                 gone = Fishing_DetectBobber(strip)[0] == [] and pixels < BOBBER_MIN_COLOR_PIXELS
                 usual = float(np.median(cast.bobber_pixels)) if len(cast.bobber_pixels) >= 5 else None
                 sinking = usual is not None and not gone and pixels < PROBE_SINK_FRACTION * usual
                 cast.trace.append((time.time(), pixels, gone)) # DEBUG LOG [FISHLOG]
                 if usual is not None and abs(pixels - usual) > 0.15 * usual: # DEBUG LOG [FISHLOG]
                     logger.debug(f"[FISHLOG] bobber pixels {pixels} (usual {usual:.0f}) at {time.time() - cast.started_at:.0f}s") # DEBUG LOG [FISHLOG]
+                if (sinking or gone) and not cast.sink_counted and time.time() - cast.last_lift_at >= PROBE_COOLDOWN_S: # Not the dip our own lift just made.
+                    cast.sink_counted = True
+                    cast.sink_times.append(time.time())
                 if not sinking and not gone:
                     cast.bobber_pixels.append(pixels)
-                    cast.probed_this_dip = False
+                    if usual is None or pixels >= PROBE_RECOVER_FRACTION * usual:
+                        cast.probed_this_dip = False
+                        cast.sink_counted = False
                 watch.usual = usual
                 if gone or sinking:
                     if watch.bite is None or (gone and watch.bite.kind == "sinking"):
@@ -675,7 +701,7 @@ def RunFishing(env):
         DeviceShell(f"input swipe 400 1200 450 1250 {int(hold_seconds * 1000)}")
         cast.started_at = cast.last_lift_at = cast.vibration_floor = time.time()
         cast.hold_seconds = hold_seconds
-        cast.bobber_pixels = []; cast.probed_this_dip = False; cast.vibrated = False
+        cast.bobber_pixels = []; cast.probed_this_dip = False; cast.vibrated = False; cast.sink_times = []; cast.sink_counted = False
         cast.trace.clear(); cast.vib_times = []
         cast.seen_vibration_age = None; cast.bobber_was_gone = False; cast.lifts = cast.pulls = 0 # DEBUG LOG [FISHLOG]
         cast.first_pull_at = None
@@ -830,9 +856,18 @@ def RunFishing(env):
         gone = bite is not None and bite.kind == "gone"
         sinking = bite is not None and bite.kind == "sinking"
         pixels, usual = (bite.pixels, bite.usual) if bite is not None else (None, watch.usual)
-        if techniques["probe"] and sinking and not cast.probed_this_dip:
-            # Probe: lift the rod gently when the bobber starts to sink.
+        hook_sink = FISH_SPECIES[run.fishing_setup].get("earlyHookSink") # The fish that shows its bite by dipping the bobber again and again: hook on this dip.
+        real_sinks = sum(1 for dip in cast.sink_times if any(abs(dip - vibration) <= SINK_VIBRATION_WINDOW_S for vibration in cast.vib_times)) # Only a dip next to a vibration is a fish; the rest is water and our own lifts.
+        if techniques["early_hook"] and hook_sink and real_sinks >= hook_sink:
+            # Early hook on the Nth dip of the bobber: a big hook for a hard-mouthed fish, else a plain pull.
+            logger.debug(f"[FISHLOG] early hook on bobber dip #{real_sinks} (of {len(cast.sink_times)} seen) at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
+            cast.sink_times = []
+            PullRod(elapsed, None, techniques["big_hook"], watch) # The vibration age is only logged by PullRod and not read yet at this point.
+            return False
+        if techniques["probe"] and sinking and not cast.probed_this_dip and time.time() - cast.last_lift_at >= PROBE_COOLDOWN_S:
+            # Probe: lift the rod gently when the bobber starts to sink, at most every PROBE_COOLDOWN_S and only after it was back in place.
             cast.probed_this_dip = True
+            cast.last_lift_at = time.time()
             LiftRod()
             logger.debug(f"[FISHLOG] probe lift at {elapsed:.0f}s, bobber pixels {pixels} of usual {usual:.0f}") # DEBUG LOG [FISHLOG]
             return True
@@ -846,7 +881,7 @@ def RunFishing(env):
         since = SecondsSinceVibration()
         newest_vibration = since is not None and (cast.seen_vibration_age is None or since < cast.seen_vibration_age - 1)
         if newest_vibration: # DEBUG LOG [FISHLOG]
-            cast.vib_times.append(time.time() - since) # DEBUG LOG [FISHLOG]
+            cast.vib_times.append(time.time() - since)
             logger.debug(f"[FISHLOG] vibration at {elapsed - since:.0f}s after cast (now {elapsed:.0f}s), bobber gone={gone}") # DEBUG LOG [FISHLOG]
         if since is not None and since < elapsed:
             cast.vibrated = True
@@ -861,7 +896,7 @@ def RunFishing(env):
             logger.debug(f"[FISHLOG] vibration give-up: {elapsed:.0f}s after cast, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
             ReelInCast(pos, view_moved=False)
             return False
-        if techniques["early_hook"] and newest_vibration and since < elapsed and not gone:
+        if techniques["early_hook"] and not hook_sink and newest_vibration and since < elapsed and not gone:
             # Early hook: lift the rod gently as soon as the game vibrates, before the bobber shows a bite.
             LiftRod()
             cast.last_lift_at = time.time()
@@ -892,7 +927,7 @@ def RunFishing(env):
         counts_before = dict(run.fishinfo) # DEBUG LOG [FISHLOG]
         info = CollectFishInfo(scn)
         got = next((name for name in run.fishinfo if run.fishinfo[name] > counts_before.get(name, 0)), "?") # DEBUG LOG [FISHLOG]
-        logger.info(f"[FISHLOG] caught {got} size {run.last_fish_size} (target {run.fishing_setup}, hit={got == FISH_SPECIES[run.fishing_setup].get('catchTemplate')}) {cast_to_catch:.0f}s after cast, pulls {cast.pulls}, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
+        logger.info(f"[FISHLOG] caught {got} size {run.last_fish_size} (target {run.fishing_setup}, hit={run.fishing_setup is not None and got == FISH_SPECIES[run.fishing_setup].get('catchTemplate')}) {cast_to_catch:.0f}s after cast, pulls {cast.pulls}, lifts {cast.lifts}") # DEBUG LOG [FISHLOG]
         summary_events = dict(getattr(runtimeContext, "_EVENT_COUNTERS", {}) or {})
         summary_events.update(run.fishinfo)
         elapsed = time.time() - run.start_time
@@ -934,7 +969,7 @@ def RunFishing(env):
         # the last (seconds, rod tip height) pairs of the reel. start_tip: the rod tip height known at the start.
         reel_started = time.time()
         recent_reel_frames = deque(maxlen=8) # DEBUG LOG [FISHLOG]
-        tension = SimpleNamespace(tip=start_tip, seq=0, reeling=True)
+        tension = SimpleNamespace(tip=start_tip, seq=0, reeling=True, frame=None)
         stop_watching = threading.Event()
         def Watch():
             sampled = set() # TEMPORARY [FISHLOG] calibration: which kinds of rod tip reading were saved during this reel.
@@ -956,6 +991,7 @@ def RunFishing(env):
                     if kind and kind not in sampled:
                         sampled.add(kind)
                         SaveDebugFrame(frame, f"reeltip_{kind}", 10) # TEMPORARY [FISHLOG] calibration
+                    tension.frame = frame # TEMPORARY [FISHLOG] calibration
                     tension.tip = rod_tip_y
                     tension.seq += 1
                     recent_reel_frames.append((time.time() - reel_started, rod_tip_y)) # DEBUG LOG [FISHLOG]
@@ -980,11 +1016,22 @@ def RunFishing(env):
                     # Bent too hard, or out of the screen: let the fish take line instead of holding against it, once for every
                     # new reading (a reading is some 0.6 s old, a second lift on the same one would only let out more line), as
                     # often as the readings say so.
+                    if tension.frame is not None: # TEMPORARY [FISHLOG] calibration: the frame the release was decided on, and the one after it.
+                        SaveDebugFrame(tension.frame, "release_before", 30)
                     ReleaseStick()
                     point = 0
                     logger.debug(f"[FISHLOG] released the stick, rod tip was {rod_tip_y}") # DEBUG LOG [FISHLOG]
                     time.sleep(REEL_RELEASE_GAP_S)
-                    WaitNewReading(seq)
+                    # Pull again at once: keep turning slowly until a reading taken after the lift arrives, then judge the tension.
+                    end = time.time() + REEL_FRESH_TIMEOUT_S
+                    while tension.reeling and tension.seq == seq and time.time() < end and not GlobalStopEvent.is_set():
+                        x, y = REEL_CIRCLE[point]
+                        DeviceShell(f"input motionevent MOVE {x} {y}")
+                        point = (point + 1) % len(REEL_CIRCLE)
+                        time.sleep(REEL_POINT_DELAY_SLOW_S)
+                    if tension.frame is not None: # TEMPORARY [FISHLOG] calibration
+                        SaveDebugFrame(tension.frame, "release_after", 30)
+                        logger.debug(f"[FISHLOG] after the release the rod tip reads {tension.tip}") # DEBUG LOG [FISHLOG]
                     continue
                 elif rod_tip_y < ROD_TOO_BENT_TIP_Y:
                     WaitNewReading(seq) # Held still until the tension eases.

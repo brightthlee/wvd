@@ -659,14 +659,18 @@ def Fishing_IsReeling(screenshot, origin=(0, 0)):
 # over the top). 60 is the point between medium and strong, leaning to strong, so the reel only stops when it really is strong.
 ROD_TOO_BENT_TIP_Y = 60
 ROD_MIN_CLIMB = 100 # A traced line shorter than this is not the rod.
+ROD_STRAIGHT_ROW = 60 # The row where a rod that could not be traced is looked for to tell a straight rod from a bent one.
+ROD_STRAIGHT_X = 810 # A rod that crosses ROD_STRAIGHT_ROW right of this runs straight up past the top (measured 840); a bent one has curled in by then (measured 752 to 778).
+ROD_RELAXED_TIP_Y = 395 # Reading given to a straight rod whose tip is out of the screen: no bend, no tension.
 def Fishing_RodTipY(screenshot):
     """Row of the fishing rod tip on the reeling screen (900x1600), or None when the rod cannot be followed.
     The rod is followed upward as a bright run, one row at a time and never more than 14 pixels away from the row below.
     The more the rod bends the higher its tip goes (about 300 when it is relaxed, near 0 when it arches over the top of the
     screen). The rod grip at the bottom is dark, and the reel and the hand are bright too, so the rod is looked for from row
     1076 upward: every bright run on the right of a row is tried as its start, from the right, and the first one that climbs
-    at least ROD_MIN_CLIMB rows is the rod. When none does, the rod is hidden or outside the screen, which only happens when it
-    is bent hard, and the reading is None."""
+    at least ROD_MIN_CLIMB rows is the rod. When none does, the rod is hidden or outside the screen: either bent hard (it
+    arches over the top, curled in at ROD_STRAIGHT_ROW) and the reading is None, or straight and relaxed with its tip above the
+    screen (it crosses ROD_STRAIGHT_ROW at the right) and the reading is ROD_RELAXED_TIP_Y."""
     gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY).astype(np.int16)
     def Follow(x, start_y):
         tip_y, lost = start_y, 0
@@ -692,6 +696,10 @@ def Fishing_RodTipY(screenshot):
             tip_y = Follow(700 + (first + last) / 2, start_y)
             if start_y - tip_y >= ROD_MIN_CLIMB:
                 return tip_y
+    top = gray[ROD_STRAIGHT_ROW-1:ROD_STRAIGHT_ROW+2, 560:900].max(axis=0) > 85
+    runs = np.where(top)[0]
+    if len(runs) >= 5 and 560 + float(np.mean(runs)) >= ROD_STRAIGHT_X:
+        return ROD_RELAXED_TIP_Y
     return None
 def Fishing_DetectBobber(screenshot):
     t = loadShapeTemplate("fishing/bobber")
@@ -738,12 +746,18 @@ def Fishing_DetectBobber(screenshot):
     return [(d['center'][0], d['center'][1], d['score'], d['match_score'])
             for d in final], marked
 
-BOBBER_MIN_COLOR_PIXELS = 5 # Water is blue, so this many non-blue pixels in the bobber area mean something is still floating there.
+BOBBER_MIN_COLOR_PIXELS = 5 # The bobber is red and green; this many such pixels in the bobber area mean something is still floating there.
+BOBBER_MIN_SATURATION = 90 # The bobber's colours are saturated (measured 100 to 166); dull reflections are not.
+BOBBER_MIN_VALUE = 55
+BOBBER_GREEN_HUE = (60, 95) # OpenCV hue of the green stripe (measured about 77); the water is blue, about 103.
+BOBBER_RED_HUE_FROM, BOBBER_RED_HUE_TO = 155, 8 # The red of the float (measured about 167), which wraps around hue 0.
 def Fishing_BobberColorPixels(screenshot):
-    # How much of the bobber shows: coloured pixels. It falls while the bobber sinks and is about zero once it is under.
-    b, g, r = (screenshot[:, :, i].astype(np.int16) for i in range(3))
-    warm = np.maximum(r, g)
-    return int(((warm > b + 15) & (warm > 60)).sum())
+    # How much of the bobber shows: pixels in its own red and green. It falls while the bobber sinks and is about zero once it
+    # is under. Not "anything that is not blue": reflections and lights on the water would be counted then.
+    hsv = cv2.cvtColor(screenshot, cv2.COLOR_BGR2HSV)
+    hue, saturation, value = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    colour = ((hue >= BOBBER_GREEN_HUE[0]) & (hue <= BOBBER_GREEN_HUE[1])) | (hue >= BOBBER_RED_HUE_FROM) | (hue <= BOBBER_RED_HUE_TO)
+    return int((colour & (saturation > BOBBER_MIN_SATURATION) & (value > BOBBER_MIN_VALUE)).sum())
 
 def Fishing_BobberVisible(screenshot):
     # The shape detector above misses a small or far bobber (its top is green there); a bite sinks it completely, so no colour is left.

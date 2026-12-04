@@ -272,9 +272,7 @@
    },
    "snow_rabbit_strip": {
     "zh_TW": "雪兔肉塊",
-    "nameTemplate": "fishing/baitname_snow_rabbit_strip",
-    "rod": "well_used_fishing_rod",
-    "rig": "well_used_rig"
+    "nameTemplate": "fishing/baitname_snow_rabbit_strip"
    },
    "golden_frog": {
     "zh_TW": "黃金青蛙"
@@ -434,6 +432,7 @@
    {
     "id": "fatty_winter_salmon",
     "size": "small",
+    "earlyHookSink": 3,
     "name": {
      "zh_TW": "寒脂鮭魚"
     },
@@ -463,12 +462,15 @@
      "lure": null,
      "probe": true,
      "big_hook": true,
-     "early_hook": null
+     "early_hook": true
     }
    },
    {
     "id": "fatty_winter_salmon_average",
     "size": "average",
+    "earlyHookSink": 3,
+    "rod": "well_used_fishing_rod",
+    "rig": "heavy_large_hook",
     "name": {
      "zh_TW": "寒脂鮭魚"
     },
@@ -498,7 +500,7 @@
      "lure": null,
      "probe": true,
      "big_hook": true,
-     "early_hook": null
+     "early_hook": true
     }
    },
    {
@@ -539,6 +541,8 @@
    {
     "id": "demon_eel_average",
     "size": "average",
+    "rod": "well_used_fishing_rod",
+    "rig": "well_used_rig",
     "name": {
      "zh_TW": "鬼鰻"
     },
