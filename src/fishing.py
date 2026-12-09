@@ -847,6 +847,14 @@ def RunFishing(env):
         if techniques["early_hook"] and hook_sink and real_sinks >= hook_sink:
             # Early hook on the Nth dip of the bobber: a big hook for a hard-mouthed fish, else a plain pull.
             logger.debug(f"[FISHLOG] early hook on bobber dip #{real_sinks} (of {len(cast.sink_times)} seen) at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
+        if isinstance(hook_sink, dict):
+            hook_sink = hook_sink.get(BAIT_ID_OF_NAME.get(run.current_bait)) # The real hook window depends on the bait (its HP): a bait missing here means no early hook.
+        since = SecondsSinceVibration()
+        newest_vibration = since is not None and (cast.seen_vibration_age is None or since < cast.seen_vibration_age - 1)
+        if newest_vibration: # Noted before the early hook looks at the dips: a dip only counts once its vibration is known.
+            cast.vib_times.append(time.time() - since)
+            cast.seen_vibration_age = since
+            logger.debug(f"[FISHLOG] vibration at {elapsed - since:.0f}s after cast (now {elapsed:.0f}s), bobber gone={gone}") # DEBUG LOG [FISHLOG]
             cast.sink_times = []
             PullRod(elapsed, None, techniques["big_hook"], watch) # The vibration age is only logged by PullRod and not read yet at this point.
             return False
@@ -864,11 +872,6 @@ def RunFishing(env):
             logger.debug(f"[FISHLOG] gentle lift #{cast.lifts} at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
             Sleep(1)
             return True
-        since = SecondsSinceVibration()
-        newest_vibration = since is not None and (cast.seen_vibration_age is None or since < cast.seen_vibration_age - 1)
-        if newest_vibration: # DEBUG LOG [FISHLOG]
-            cast.vib_times.append(time.time() - since)
-            logger.debug(f"[FISHLOG] vibration at {elapsed - since:.0f}s after cast (now {elapsed:.0f}s), bobber gone={gone}") # DEBUG LOG [FISHLOG]
         if since is not None and since < elapsed:
             cast.vibrated = True
         if not cast.vibrated and elapsed > NO_VIBRATION_GIVE_UP_S and cast.pulls == 0:

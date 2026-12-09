@@ -518,7 +518,9 @@
    {
     "id": "fatty_winter_salmon",
     "size": "small",
-    "earlyHookSink": 3,
+    "earlyHookSink": {
+     "garlic_infused_paste": 3
+    },
     "name": {
      "zh_TW": "寒脂鮭魚"
     },
@@ -590,7 +592,9 @@
    {
     "id": "fatty_winter_salmon_average",
     "size": "average",
-    "earlyHookSink": 3,
+    "earlyHookSink": {
+     "snow_rabbit_strip": 4
+    },
     "rod": "well_used_fishing_rod",
     "rig": "heavy_large_hook",
     "name": {
