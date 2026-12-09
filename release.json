@@ -1,0 +1,8 @@
+{
+  "version": "3.3.6",
+  "release_notes": "https://github.com/brightthlee/wvd/releases/tag/3.3.6",
+  "release_date": "2026-12-09 01:56:12",
+  "md5": "e66675b6ad4bf79573b1c579f395c405",
+  "notes": "修复了定时重启会反复重启的问题.",
+  "download_url": "https://github.com/brightthlee/wvd/releases/download/3.3.6/wvd_3.3.6.7z"
+}
