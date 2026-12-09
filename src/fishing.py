@@ -95,9 +95,11 @@ REEL_POINT_DELAY_FAST_S = 0.04 # Faster turning while the tension is low, for a 
 REEL_CHAIN_SLEEP_S = 0.02 # While the rod is slack a whole circle goes out in one adb command (about 0.04 s per point instead of 0.12 s or more), with this pause after each point.
 REEL_POINT_DELAY_SLOW_S = 0.12 # Slower turning while the rod is bent hard (a fish in a frenzy), to keep the tension from snapping the line.
 REEL_SLOW_TIP_Y = 100 # Rod tip height under which the tension counts as high.
+REEL_SLACK_TIP_Y = 350 # Rod tip height from which the rod hangs almost straight (readings of 395 were seen right before a line broke): the fish is about to run, turn slowly instead of fast.
 REEL_FAST_TIP_Y = 150 # Rod tip height from which the tension counts as low (tips seen while reeling: 68 strong ... 268 slack).
 REEL_RELEASE_TIP_Y = 30 # Rod tip height under which the rod is bent too hard (or it arches out of the screen, tip unreadable): lift the finger so the fish takes line and the tension drops.
-REEL_RELEASE_S = 0.1 # How long the finger is lifted at a time (one adb command, no screenshot meanwhile): a fish ran from 4 m to 20 m while the lift was watched, which took about a second.
+REEL_RELEASE_LEAN = 0.15 # A rod beyond the top only counts as pulled too hard when the fishing line also leans this much to either side (dx per dy, measured: hanging straight 0.05, a fish pulling to the left 0.19 to 0.3). A straight rod with a hanging line, or a line that is not found, means the fish is not pulling: keep turning slowly.
+REEL_RELEASE_S = 0.2 # How long the finger is lifted at a time (one adb command, no screenshot meanwhile): a fish ran from 4 m to 20 m while the lift was watched, which took about a second. Shorter than 0.3 s the game once did not notice the lift; 0.2 s is tried because a fish escaped from a line that stayed slack too long.
 REEL_RELEASE_GAP_S = 0.1 # The finger stays down this long after a lift, before the next reading is waited for; the lifts go on, without a limit, while the rod is read as bent too hard.
 REEL_GONE_FRAMES = 3 # The reel control counts as gone when this many fresh frames in a row do not show it (the detection flickers).
 REEL_FRESH_TIMEOUT_S = 1.5 # Longest wait for a new tension reading after the finger was lifted.
@@ -129,6 +131,8 @@ def TacklePreference(items, wanted, default):
 def ReelPointDelay(rod_tip_y, by_tension):
     # How long to pause after each point of the circle: turn faster while the rod is slack and slower while it is bent hard.
     if not by_tension or rod_tip_y is None:
+        return REEL_POINT_DELAY_S
+    if rod_tip_y >= REEL_SLACK_TIP_Y:
         return REEL_POINT_DELAY_S
     if rod_tip_y >= REEL_FAST_TIP_Y:
         return REEL_POINT_DELAY_FAST_S
@@ -843,10 +847,6 @@ def RunFishing(env):
         sinking = bite is not None and bite.kind == "sinking"
         pixels, usual = (bite.pixels, bite.usual) if bite is not None else (None, watch.usual)
         hook_sink = FISH_SPECIES[run.fishing_setup].get("earlyHookSink") # The fish that shows its bite by dipping the bobber again and again: hook on this dip.
-        real_sinks = sum(1 for dip in cast.sink_times if any(abs(dip - vibration) <= SINK_VIBRATION_WINDOW_S for vibration in cast.vib_times)) # Only a dip next to a vibration is a fish; the rest is water and our own lifts.
-        if techniques["early_hook"] and hook_sink and real_sinks >= hook_sink:
-            # Early hook on the Nth dip of the bobber: a big hook for a hard-mouthed fish, else a plain pull.
-            logger.debug(f"[FISHLOG] early hook on bobber dip #{real_sinks} (of {len(cast.sink_times)} seen) at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
         if isinstance(hook_sink, dict):
             hook_sink = hook_sink.get(BAIT_ID_OF_NAME.get(run.current_bait)) # The real hook window depends on the bait (its HP): a bait missing here means no early hook.
         since = SecondsSinceVibration()
@@ -855,6 +855,10 @@ def RunFishing(env):
             cast.vib_times.append(time.time() - since)
             cast.seen_vibration_age = since
             logger.debug(f"[FISHLOG] vibration at {elapsed - since:.0f}s after cast (now {elapsed:.0f}s), bobber gone={gone}") # DEBUG LOG [FISHLOG]
+        real_sinks = sum(1 for dip in cast.sink_times if any(abs(dip - vibration) <= SINK_VIBRATION_WINDOW_S for vibration in cast.vib_times)) # Only a dip next to a vibration is a fish; the rest is water and our own lifts.
+        if techniques["early_hook"] and hook_sink and real_sinks >= hook_sink:
+            # Early hook on the Nth dip of the bobber: a big hook for a hard-mouthed fish, else a plain pull.
+            logger.debug(f"[FISHLOG] early hook on bobber dip #{real_sinks} (of {len(cast.sink_times)} seen) at {elapsed:.0f}s") # DEBUG LOG [FISHLOG]
             cast.sink_times = []
             PullRod(elapsed, None, techniques["big_hook"], watch) # The vibration age is only logged by PullRod and not read yet at this point.
             return False
@@ -958,10 +962,9 @@ def RunFishing(env):
         # the last (seconds, rod tip height) pairs of the reel. start_tip: the rod tip height known at the start.
         reel_started = time.time()
         recent_reel_frames = deque(maxlen=8) # DEBUG LOG [FISHLOG]
-        tension = SimpleNamespace(tip=start_tip, seq=0, reeling=True, frame=None)
+        tension = SimpleNamespace(tip=start_tip, seq=0, reeling=True, lean=None)
         stop_watching = threading.Event()
         def Watch():
-            sampled = set() # TEMPORARY [FISHLOG] calibration: which kinds of rod tip reading were saved during this reel.
             missing = 0
             try:
                 while not (stop_watching.is_set() or GlobalStopEvent.is_set()):
@@ -974,13 +977,8 @@ def RunFishing(env):
                         continue
                     missing = 0
                     rod_tip_y = Fishing_RodTipY(frame)
-                    # TEMPORARY [FISHLOG] calibration: one frame per kind of reading and reel (the newest 10 of each are kept), to
-                    # tell a rod bent too hard (rod still in the top right corner) from one gone slack (no rod up there).
-                    kind = "none" if rod_tip_y is None else "high" if rod_tip_y >= 1000 else "low" if rod_tip_y < REEL_RELEASE_TIP_Y else None
-                    if kind and kind not in sampled:
-                        sampled.add(kind)
-                        SaveDebugFrame(frame, f"reeltip_{kind}", 10) # TEMPORARY [FISHLOG] calibration
-                    tension.frame = frame # TEMPORARY [FISHLOG] calibration
+                    # The line is only looked at when the rod is beyond the top: that is when it decides whether to let go.
+                    tension.lean = Fishing_LineSlant(frame) if rod_tip_y is None or rod_tip_y < REEL_RELEASE_TIP_Y else None
                     tension.tip = rod_tip_y
                     tension.seq += 1
                     recent_reel_frames.append((time.time() - reel_started, rod_tip_y)) # DEBUG LOG [FISHLOG]
@@ -1000,16 +998,15 @@ def RunFishing(env):
         point = 0 # Next point of the circle.
         try:
             while tension.reeling and not GlobalStopEvent.is_set():
-                rod_tip_y, seq = tension.tip, tension.seq
-                if rod_tip_y is None or rod_tip_y < REEL_RELEASE_TIP_Y:
-                    # Bent too hard, or out of the screen: let the fish take line instead of holding against it, once for every
-                    # new reading (a reading is some 0.6 s old, a second lift on the same one would only let out more line), as
-                    # often as the readings say so.
-                    if tension.frame is not None: # TEMPORARY [FISHLOG] calibration: the frame the release was decided on, and the one after it.
-                        SaveDebugFrame(tension.frame, "release_before", 30)
+                rod_tip_y, seq, lean = tension.tip, tension.seq, tension.lean
+                beyond_top = rod_tip_y is None or rod_tip_y < REEL_RELEASE_TIP_Y
+                if beyond_top and lean is not None and abs(lean) >= REEL_RELEASE_LEAN:
+                    # Bent too hard, or out of the screen, and the line is pulled to the side: let the fish take line instead of
+                    # holding against it, once for every new reading (a reading is some 0.6 s old, a second lift on the same one
+                    # would only let out more line), as often as the readings say so.
                     ReleaseStick()
                     point = 0
-                    logger.debug(f"[FISHLOG] released the stick, rod tip was {rod_tip_y}") # DEBUG LOG [FISHLOG]
+                    logger.debug(f"[FISHLOG] released the stick, rod tip was {rod_tip_y}, line lean {lean:.2f}") # DEBUG LOG [FISHLOG]
                     time.sleep(REEL_RELEASE_GAP_S)
                     # Pull again at once: keep turning slowly until a reading taken after the lift arrives, then judge the tension.
                     end = time.time() + REEL_FRESH_TIMEOUT_S
@@ -1018,14 +1015,14 @@ def RunFishing(env):
                         DeviceShell(f"input motionevent MOVE {x} {y}")
                         point = (point + 1) % len(REEL_CIRCLE)
                         time.sleep(REEL_POINT_DELAY_SLOW_S)
-                    if tension.frame is not None: # TEMPORARY [FISHLOG] calibration
-                        SaveDebugFrame(tension.frame, "release_after", 30)
-                        logger.debug(f"[FISHLOG] after the release the rod tip reads {tension.tip}") # DEBUG LOG [FISHLOG]
+                    logger.debug(f"[FISHLOG] after the release the rod tip reads {tension.tip}") # DEBUG LOG [FISHLOG]
                     continue
-                elif rod_tip_y < ROD_TOO_BENT_TIP_Y:
+                elif not beyond_top and rod_tip_y < ROD_TOO_BENT_TIP_Y:
                     WaitNewReading(seq) # Held still until the tension eases.
                     continue
-                delay = ReelPointDelay(rod_tip_y, by_tension)
+                # A rod beyond the top with a line that hangs (or none found): the fish is not pulling to the side, keep the finger
+                # down and turn slowly.
+                delay = REEL_POINT_DELAY_SLOW_S if beyond_top else ReelPointDelay(rod_tip_y, by_tension)
                 if delay == REEL_POINT_DELAY_FAST_S:
                     # Slack: one whole circle in one adb command, then the newest reading.
                     DeviceShell("; ".join(f"input motionevent MOVE {x} {y}; sleep {REEL_CHAIN_SLEEP_S}" for x, y in (REEL_CIRCLE[(point + k) % len(REEL_CIRCLE)] for k in range(len(REEL_CIRCLE)))))
@@ -1063,7 +1060,8 @@ def RunFishing(env):
         if not run.finger_held:
             DeviceShell(f"input motionevent DOWN {REEL_CIRCLE[0][0]} {REEL_CIRCLE[0][1]}")
         run.finger_held = False
-        by_tension = bool(FISH_SPECIES[run.fishing_setup].get("reelByTension", True))
+        # No target yet when the script starts on a reel screen left over from an earlier run: reel by tension.
+        by_tension = bool(FISH_SPECIES.get(run.fishing_setup, {}).get("reelByTension", True))
         reel_started, recent_reel_frames = ReelUntilLost(start_tip, by_tension)
         DeviceShell(f"input motionevent UP {REEL_CIRCLE[0][0]} {REEL_CIRCLE[0][1]}")
         LogReelResult(reel_started, recent_reel_frames)

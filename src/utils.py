@@ -701,6 +701,41 @@ def Fishing_RodTipY(screenshot):
     if len(runs) >= 5 and 560 + float(np.mean(runs)) >= ROD_STRAIGHT_X:
         return ROD_RELAXED_TIP_Y
     return None
+LINE_ROI = (0, 800, 300, 900) # Rows and columns where the fishing line runs from the rod tip down towards the water.
+LINE_THIN = 28 # How much brighter than its surroundings (top-hat) a pixel must be to count as the thin fishing line.
+LINE_MIN_LENGTH = 120 # Shortest run of line pixels taken as the fishing line.
+LINE_ROD_BRIGHT = 85 # Brightness from which a pixel counts as part of the rod body.
+LINE_ROD_BODY = 11 # Bright blobs thinner than this many pixels are not rod body (the line, the dotted outline of the rod).
+LINE_ROD_REACH = 41 # A traced run this close to the rod body (pixels, over most of its length) is the rod outline, not the fishing line.
+def Fishing_LineSlant(screenshot):
+    """Lean of the fishing line on the reeling screen (900x1600): dx per dy going down, so 0 is a line hanging straight,
+    negative is a line pulled to the left and positive one pulled to the right. None when no line can be found.
+    The line is a thin bright dotted run: a top-hat keeps the thin things, and the longest steep run that does not lie on
+    the rod (the rod body is thick, its dotted outline runs along it) is the line."""
+    top, bottom, left, right = LINE_ROI
+    gray = cv2.cvtColor(screenshot, cv2.COLOR_BGR2GRAY)[top:bottom, left:right]
+    thin = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    mask = cv2.dilate((thin > LINE_THIN).astype(np.uint8) * 255, np.ones((3, 3), np.uint8))
+    body = cv2.morphologyEx((gray > LINE_ROD_BRIGHT).astype(np.uint8) * 255, cv2.MORPH_OPEN,
+                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LINE_ROD_BODY, LINE_ROD_BODY)))
+    near_rod = cv2.dilate(body, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * LINE_ROD_REACH + 1, 2 * LINE_ROD_REACH + 1))) > 0
+    runs = cv2.HoughLinesP(mask, 1, np.pi / 180, threshold=60, minLineLength=LINE_MIN_LENGTH, maxLineGap=40)
+    best = None
+    for x1, y1, x2, y2 in ([] if runs is None else runs[:, 0]):
+        if abs(y2 - y1) < 100:
+            continue
+        lean = (x2 - x1) / (y2 - y1)
+        if abs(lean) > 0.8:
+            continue
+        along = np.linspace(0, 1, 20)
+        xs = np.clip((x1 + (x2 - x1) * along).astype(int), 0, near_rod.shape[1] - 1)
+        ys = np.clip((y1 + (y2 - y1) * along).astype(int), 0, near_rod.shape[0] - 1)
+        if near_rod[ys, xs].mean() > 0.6:
+            continue
+        length = np.hypot(x2 - x1, y2 - y1)
+        if best is None or length > best[0]:
+            best = (length, lean)
+    return None if best is None else float(best[1])
 def Fishing_DetectBobber(screenshot):
     t = loadShapeTemplate("fishing/bobber")
     bobber = t['gray']
