@@ -253,7 +253,9 @@
     "shopTemplate": "shop/ItemEarthworm"
    },
    "frog": {
-    "zh_TW": "青蛙"
+    "zh_TW": "青蛙",
+    "shopTemplate": "shop/ItemFrog",
+    "nameTemplate": "fishing/baitname_frog"
    },
    "red_wiggler": {
     "zh_TW": "紅蚯蚓",
@@ -331,6 +333,54 @@
     }
    },
    {
+    "id": "rockhome_bass_large",
+    "size": "large",
+    "name": {
+     "zh_TW": "石住鱸魚"
+    },
+    "catchTemplate": "鲈鱼",
+    "rod": "well_used_fishing_rod",
+    "rig": "heavy_large_hook",
+    "bestAreas": [
+     {
+      "direction": "left",
+      "distance": "mid"
+     },
+     {
+      "direction": "center",
+      "distance": "mid"
+     },
+     {
+      "direction": "right",
+      "distance": "mid"
+     },
+     {
+      "direction": "left",
+      "distance": "near"
+     },
+     {
+      "direction": "center",
+      "distance": "near"
+     },
+     {
+      "direction": "right",
+      "distance": "near"
+     }
+    ],
+    "depths": [
+     {
+      "min_m": 1,
+      "max_m": 1
+     }
+    ],
+    "techniques": {
+     "lure": null,
+     "probe": null,
+     "big_hook": null,
+     "early_hook": null
+    }
+   },
+   {
     "id": "snowy_redfin",
     "name": {
      "zh_TW": "雪雅羅魚"
@@ -360,7 +410,43 @@
      "lure": false,
      "probe": false,
      "big_hook": null,
-     "early_hook": false
+     "early_hook": true
+    }
+   },
+   {
+    "id": "snowy_redfin_large",
+    "size": "large",
+    "name": {
+     "zh_TW": "雪雅羅魚"
+    },
+    "catchTemplate": "雅罗",
+    "rod": "well_used_fishing_rod",
+    "rig": "fine_small_hook",
+    "bestAreas": [
+     {
+      "direction": "center",
+      "distance": "far"
+     },
+     {
+      "direction": "right",
+      "distance": "far"
+     },
+     {
+      "direction": "left",
+      "distance": "mid"
+     }
+    ],
+    "depths": [
+     {
+      "min_m": 4,
+      "max_m": 4
+     }
+    ],
+    "techniques": {
+     "lure": false,
+     "probe": false,
+     "big_hook": null,
+     "early_hook": true
     }
    },
    {
@@ -418,7 +504,7 @@
     ],
     "depths": [
      {
-      "min_m": 8,
+      "min_m": 10,
       "max_m": 10
      }
     ],
@@ -463,6 +549,42 @@
      "probe": true,
      "big_hook": true,
      "early_hook": true
+    }
+   },
+   {
+    "id": "chillbottom_catfish_large",
+    "size": "large",
+    "name": {
+     "zh_TW": "深寒鯰魚"
+    },
+    "catchTemplate": "鲶鱼",
+    "rod": "well_used_fishing_rod",
+    "rig": "heavy_large_hook",
+    "bestAreas": [
+     {
+      "direction": "right",
+      "distance": "far"
+     },
+     {
+      "direction": "right",
+      "distance": "mid"
+     },
+     {
+      "direction": "right",
+      "distance": "near"
+     }
+    ],
+    "depths": [
+     {
+      "min_m": 13,
+      "max_m": 13
+     }
+    ],
+    "techniques": {
+     "lure": true,
+     "probe": true,
+     "big_hook": null,
+     "early_hook": false
     }
    },
    {
@@ -631,7 +753,12 @@
     "fatty_winter_salmon_average",
     "demon_eel_average"
    ],
-   "paste_bait": "chillbottom_catfish"
+   "paste_bait": "chillbottom_catfish",
+   "frog": [
+    "chillbottom_catfish_large",
+    "rockhome_bass_large",
+    "snowy_redfin_large"
+   ]
   },
   "defaultTarget": "winter_trout",
   "rigs": {
@@ -648,8 +775,10 @@
     "size": 1
    },
    "heavy_large_hook": {
-    "zh_TW": null,
-    "size": 3
+    "zh_TW": "大鉤粗釣組",
+    "size": 3,
+    "nameTemplate": "fishing/rigname_heavy_large_hook",
+    "tileTemplate": "fishing/rigtile_heavy_large_hook"
    }
   },
   "defaultRig": "well_used_rig",

@@ -42,7 +42,7 @@ BAIT_NAME_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the picture
 BAIT_TILE_ROI = [[97, 1058, 160, 160]] # Where the first tile of the row of held baits is.
 BAIT_TILE_MIN_FRACTION = 0.2 # Share of dark navy pixels there when a tile is shown (0.54 and 0.84 seen, 0.0 without).
 RIG_NAME_ROI = [[340, 712, 260, 68]] # The name of the selected rig, with a margin.
-RIG_TILE_ROW_ROI = [[90, 1050, 420, 180]] # The row of held rigs; a tile shows its picture only while it is not the selected one.
+RIG_TILE_ROW_ROI = [[90, 1050, 720, 180]] # The row of held rigs; a tile shows its picture only while it is not the selected one.
 ROD_NAME_ROI = RIG_NAME_ROI # The rod tab shows the selected rod where the rig tab shows the rig.
 ROD_TILE_ROW_ROI = RIG_TILE_ROW_ROI
 # The tackle kinds of the change-tackle window besides the bait: the tab to open, the table of the kind, the name area
