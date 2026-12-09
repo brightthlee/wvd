@@ -11,7 +11,7 @@ import threading
 import time
 
 __version__ = '3.3.6'
-OWNER = "arnold2957"
+OWNER = "brightthlee"
 REPO = "wvd"
 
 # Reload the settings of the running task without a restart: send SIGUSR1 to the process, or create this file next to config.json.
