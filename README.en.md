@@ -1,4 +1,10 @@
 # wvdas - Wizardry Daphne Auto Script
+
+[中文文档](README.md) (more complete)
+
+> **This is a fork of [arnold2957/wvd](https://github.com/arnold2957/wvd).** It adds Traditional Chinese client support, a reworked fishing task, Adventurer's Guild dispatch handling, party position restore and more.  
+> Download: <https://github.com/brightthlee/wvd/releases>. Auto update only checks the releases of this fork.
+
 An auto-farming script for the mobile game Wizardry Daphne with a built-in GUI.
 
 Compared to other popular game automation scripts, it includes special optimizations specifically for the ***complex network environment*** and ***occasional performance fluctuations*** of Wizardry Daphne.
@@ -17,6 +23,68 @@ Woke up to find the "Flame of Reawakening" depleted, and the game stuck at the C
 wvdas can detect when the "Flame of Reawakening" is depleted and immediately change the objective to "Begging Money from Princess".
 
 Maximizes AFK efficiency~
+
+## Platforms
+You need an emulator or a real device with Android 11 or later.
+
+- **Windows**: download the release, or run from source with `pip install -r requirements.txt`.
+- **Ubuntu** (used on 24.04), from source:
+  ```bash
+  sudo apt install adb python3-venv python3-tk python3-gi gir1.2-webkit2-4.1 python3-webview
+  python3 -m venv --system-site-packages .venv
+  source .venv/bin/activate
+  pip install "numpy<2" opencv-python pure-python-adb loguru babel py7zr==1.1.4
+  python src/main.py
+  ```
+- **macOS**, from source:
+  ```bash
+  brew install android-platform-tools python-tk@3.10
+  python3.10 -m venv .venv
+  source .venv/bin/activate
+  pip install numpy opencv-python pure-python-adb loguru babel py7zr==1.1.4 pywebview==6.2.1
+  python src/main.py
+  ```
+
+On Ubuntu and macOS there is no packaged program, and the emulator is not managed by the script: connect the device or emulator through ADB.
+
+## What this fork adds
+- **Traditional Chinese client** (`zh_TW`) as an in-game language. English and Simplified Chinese clients are still to be verified in this fork. The script UI itself is English or Simplified Chinese. If the game is found in another language in town, it is switched back.
+- **Gets to the start by itself**: whatever screen the game is on, a quest first returns to town and travels to its start city.
+- **Recovery**: handles the disclaimer, "return to title" and title screens after a restart or disconnect. When restarts make no progress it goes back to the capital, and stops after 5 of them.
+- **Guild dispatch**: when the Adventurer's Guild shows a blue dot in town, finished dispatches are sent out again with the same members.
+- **Party position restore**: the formation recorded at the start is restored after battles and chests (can be turned off).
+- **Quests**: Snow R4 walks four fixed positions before leaving by Harken; added Den of Earth (auto chest) and Ghost Castle of the Northcleft all floors (elites on every floor, travelling between floors by Harken).
+- **Without MuMu**: put the device serial in the ADB address to use a USB device through plain ADB. This is how it runs on Ubuntu and macOS.
+- **`-autostart`**: start the current task as soon as the window opens.
+- **Reload settings without a restart**: after editing `config.json`, create a file named `reload_marker` next to it (on Linux, sending `SIGUSR1` also works). The task target and karma values are kept; emulator path, ADB address and emulator index still need a restart.
+
+## Fishing
+The "Fishing" task starts from the city in the deep snow area. Fish, spots, depths, baits, tackle and techniques are data in `resources/database.json`. Only the Traditional Chinese client has been verified; Simplified Chinese and English are still to be verified.
+
+The script uses the bait that is selected, and switches to the first bait of the list when it runs out. A bait for several fish takes them in turn.
+
+| Bait | Target fish | Sold in shop |
+| --- | --- | --- |
+| Earthworm | Catfish | Yes |
+| Red wiggler | Trout, catfish | Yes |
+| Ice wiggler, snow worm | Trout | No |
+| Paste bait | Catfish | Yes |
+| Garlic infused paste | Salmon (small), eel (small) | Yes |
+| Snow rabbit strip | Salmon (medium), eel (medium) | No |
+| Frog | Catfish, bass, redfin (large) | Yes |
+
+- Rod and rig are changed to suit the target fish.
+- Luring, probing, big hook and early hook are used per fish; the dip on which to hook early depends on the bait.
+- Reeling follows how hard the rod is bent, and lets go briefly when the rod is bent to the limit and the line is pulled to one side.
+- Catches are counted by species and size. Unknown fish, sizes and baits are saved as screenshots.
+- The fishing task never stays at the inn.
+
+Settings (shown when the task is Fishing):
+- Dig worms when the bait runs out.
+- Dig rounds per run: 0 none, -1 until no worm can be dug.
+- Shares of each bait to buy in town (default: two thirds garlic infused paste, one third red wigglers).
+
+`SKIP_QUEST_START_ROUTINE` can only be set in `config.json`: when `true`, a task starts from the current screen, skipping the trip to the start city, the party position record and the first rest.
 
 ## How to install the emulator and set up the script?
 ### Emulator Setup
@@ -37,7 +105,7 @@ Maximizes AFK efficiency~
 - The port number is 5555 or 16384. If neither works, you can find the ADB port number in the Multi-Drive Manager.
 
 ### Overall Game Settings
-- The game is set to the **English version**.
+- The game language matches the "in-game language" setting of the script: Traditional Chinese (English and Simplified Chinese are still to be verified).
 - Graphics quality is set to **Medium (Prioritize Speed)**.
 - Set Frame Rate to **30 FPS**, and Dungeon Brightness to **Darkest -25% Brightness**.
 - In the Auto-Recovery settings, check "Use skills to dispel abnormal statuses".
@@ -66,7 +134,7 @@ You can also use "-config path" to specify a particular configuration file.
     - Currently, it uses 20 screenshots for prediction, which is quite time-consuming. *(Will be fixed in a future version!)*
 - "Chest Opener: Random" will randomly assign a character.
 - If a fixed chest opener is specified, it will switch to another random character if the assigned one is Feared or Petrified.
-- "Inn Rest Interval" is the number of dungeon runs between rests. 0 means rest every time, 1 means rest every other run, and so on. After disabling "Enable Inn Rest", resting at the inn will be permanently skipped for farming dungeons and some quest dungeons.
+- "Inn Rest Interval" is the number of dungeon runs between rests. 0 means rest every time, 1 means rest every other run, and so on. After disabling "Enable Inn Rest", resting at the inn will be permanently skipped for farming dungeons and some quest dungeons. A task also rests once when it starts (except Fishing).
 - "Post-battle Recovery" and "Post-chest-opening Recovery" refer to the auto-recovery actions performed after these events. If recovery doesn't dispel abnormal statuses, check the game settings, character skills, and character statuses.
 
 #### Scorpionesses Bounty
@@ -124,7 +192,7 @@ You can also use "-config path" to specify a particular configuration file.
 #### Trade Waterway - Shiphold 2nd Floor:
 - Ensure the entire upper half of Ship 1 map is lit, and the entire upper half of Ship 2 map is lit.
 #### Ore Den:
-- The Earth Den currently has only one target point. Defeat it and return to town.
+- Den of Earth uses the game's auto chest search, then leaves the dungeon.
 - Ensure the entire first large square area of the Fire Den is lit, especially the lower left part of the large square.
 - Ensure the entire first large square area of the Light Den is lit, especially the central area of the large square.
 
@@ -134,7 +202,7 @@ You can also use "-config path" to specify a particular configuration file.
 - Activating the Harken on the third layer has a chance to fail and cause character death. *(Temporarily won't be fixed!)*
 
 ## How to report information?
-- You can find the log and the screensnap in the 'log' folder.
+- You can find the logs and screenshots in the `logs` folder.
 - You can send one of the log.txt, or zip all folder and send it.
 
 ## I have an idea / I want to contribute code
