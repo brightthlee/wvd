@@ -1202,7 +1202,8 @@
         "questCategory": "其他",
         "questCategory_en_US": "Other",
         "_START":"City_DHI",
-        "_TYPE":"quest"
+        "_TYPE":"quest",
+        "_NO_INN":true
     },
     "test":
     {

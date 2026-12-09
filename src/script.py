@@ -170,6 +170,7 @@ class FarmQuest:
     _KEEP_PROGRESS = False # Keep the remaining targets when the game is restarted inside the dungeon, instead of starting the target list over (for long multi-floor quests).
     _NOROUTE_DONE = False # When a position target is clicked and the game reports "route cannot be found", treat that target as done (for cells that cannot be stood on, such as teleporters).
     _RTT_ALWAYS = False # Return to town whenever the world map shows up after leaving the dungeon, ignoring the rest interval (for quests whose every lap starts in town).
+    _NO_INN = False # Never stay at the inn for this quest; the rest of the town routine still runs.
 
     def __getattr__(self, name):
         # 当访问不存在的属性时，抛出AttributeError
@@ -2437,7 +2438,9 @@ def Factory():
             GetDailyMissionReward()
         # The party is in town here, before the rest: after it the inn screen is still fading out when the town is checked.
         StateDispatchSafely()
-        if not force_rest and not runtimeContext._MEET_CHEST_OR_COMBAT:
+        if quest._NO_INN:
+            logger.info("This quest never stays at the inn, skipping the rest.")
+        elif not force_rest and not runtimeContext._MEET_CHEST_OR_COMBAT:
             logger.info(_("因为没有遇到战斗或宝箱, 跳过住宿."))
         elif not setting.ACTIVE_REST:
             logger.info(_("因为面板设置, 跳过住宿."))
