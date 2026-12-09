@@ -40,8 +40,6 @@ BAIT_NAME_ROI = [[370, 712, 180, 68]] # The name of the selected bait, with a ma
 BAIT_NAME_MIN_SCORE = 0.9 # Names of the worms differ by one character, a wrong one still scores about 0.78.
 BAIT_NAME_TEXT_LEVEL = 170 # Gray level above which a pixel is text: the picture behind the name changes per bait.
 BAIT_TILE_ROI = [[97, 1058, 160, 160]] # Where the first tile of the row of held baits is.
-BAIT_TILE_STEP = 186.5 # Distance between the tiles of the row of held baits.
-BAIT_TILE_COUNT = 4 # Tiles that fit in the row.
 BAIT_TILE_MIN_FRACTION = 0.2 # Share of dark navy pixels there when a tile is shown (0.54 and 0.84 seen, 0.0 without).
 RIG_NAME_ROI = [[340, 712, 260, 68]] # The name of the selected rig, with a margin.
 RIG_TILE_ROW_ROI = [[90, 1050, 420, 180]] # The row of held rigs; a tile shows its picture only while it is not the selected one.
@@ -266,16 +264,13 @@ def RunFishing(env):
         area = TextMask(CutRoI(scn, TACKLE_KINDS[kind]["nameRoi"]))
         return max((float(cv2.matchTemplate(area, TextMask(LoadTemplateImage(item["nameTemplate"])), cv2.TM_CCOEFF_NORMED).max()), item_id)
                    for item_id, item in TACKLE_KINDS[kind]["items"].items() if item.get("nameTemplate"))
-    def BaitsHeld(scn, roi=None):
+    def BaitsHeld(scn):
         # The row of held baits in the change-tackle window shows one tile per bait and nothing when there is none.
-        hsv = cv2.cvtColor(CutRoI(scn, roi or BAIT_TILE_ROI), cv2.COLOR_BGR2HSV)
+        hsv = cv2.cvtColor(CutRoI(scn, BAIT_TILE_ROI), cv2.COLOR_BGR2HSV)
         navy = (hsv[:, :, 0] >= 100) & (hsv[:, :, 0] <= 125) & (hsv[:, :, 1] > 110) & (hsv[:, :, 2] < 140)
         return bool(navy.mean() >= BAIT_TILE_MIN_FRACTION)
-    def BaitTileRoi(index):
-        x = BAIT_TILE_ROI[0][0] + int(BAIT_TILE_STEP * index)
-        return [[x, BAIT_TILE_ROI[0][1], BAIT_TILE_ROI[0][2], BAIT_TILE_ROI[0][3]]]
-    def PressBaitTile(index):
-        x, y, w, h = BaitTileRoi(index)[0]
+    def PressFirstBaitTile():
+        x, y, w, h = BAIT_TILE_ROI[0]
         Press([x + w // 2, y + h // 2])
         Sleep(1)
     def WantedTackle(kind, fish_id):
@@ -311,27 +306,18 @@ def RunFishing(env):
         if pos := CheckIf(ScreenShot(), "fishing/tab_bait"):
             Press(pos)
             Sleep(1)
-    def ChooseBait():
-        # In the open change-tackle window, select the held bait that goes for the most valuable fish (the later in
-        # the species table, the more valuable). Each tile is tried in turn and its name read. Returns the fish
-        # id for the bait left selected, None when no tile has a known bait.
-        value_of = {species["id"]: rank for rank, species in enumerate(FISH_DATA["species"])}
-        best = None # (value, tile index, fish id, template)
-        for index in range(BAIT_TILE_COUNT):
-            if not BaitsHeld(ScreenShot(), BaitTileRoi(index)):
-                break
-            PressBaitTile(index)
-            score, name, template = MatchBaitName(ScreenShot())
-            if score < BAIT_NAME_MIN_SCORE:
-                logger.info(f"Bait tile {index}: not a known bait.")
-                SaveDebugFrame(ScreenShot(), "unknown_bait", 10) # Cut its name template from this.
-                continue
-            logger.info(f"Bait tile {index}: {template.split('/')[-1]} -> {name}.")
-            if best is None or value_of[name] > best[0]: # The first tile wins a tie.
-                best = (value_of[name], index, name, template)
-        PressBaitTile(best[1] if best else 0)
-        run.current_bait = best[3].split('/')[-1] if best else None
-        return best[2] if best else None
+    def ReadSelectedBait():
+        # In the open change-tackle window, read the name of the bait that is selected. Returns the fish id for that
+        # bait, None when its name is not known.
+        score, name, template = MatchBaitName(ScreenShot())
+        if score < BAIT_NAME_MIN_SCORE:
+            logger.info("The selected bait is not a known bait.")
+            SaveDebugFrame(ScreenShot(), "unknown_bait", 10) # Cut its name template from this.
+            run.current_bait = None
+            return None
+        run.current_bait = template.split('/')[-1]
+        logger.info(f"Selected bait: {run.current_bait} -> {name}.")
+        return name
     def OpenTackleWindow():
         # Open the change-tackle window on its bait tab: the game opens it on the tab it was left on (the rig or the rod tab).
         Press(TACKLE_BUTTON)
@@ -340,10 +326,10 @@ def RunFishing(env):
             Press(pos)
             Sleep(1)
     def ReadBaitSetup():
-        # Open the change-tackle window, select the held bait for the most valuable fish, close the window. Returns
-        # the fish id to fish for with it (a key of fish.baitTarget), None when no held bait is a known one.
+        # Open the change-tackle window, read the selected bait, set the tackle for it and close the window. Returns
+        # the fish id to fish for with it (a key of fish.baitTarget), None when the selected bait is not a known one.
         OpenTackleWindow()
-        name = ChooseBait()
+        name = ReadSelectedBait()
         if name is None:
             Press(TACKLE_CLOSE_BUTTON)
             Sleep(2)
@@ -581,13 +567,13 @@ def RunFishing(env):
 
     # ---- Out of bait ----
     def SwapBait():
-        # Another bait may still be held: open the tackle window, pick the best held bait and close the window.
+        # Another bait may still be held: open the tackle window, select the first held bait and close the window.
         run.bait_swaps += 1
         run.bait_read = False
         logger.info("尝试在更换钓具里换一种鱼饵.")
         OpenTackleWindow()
         if BaitsHeld(ScreenShot()):
-            ChooseBait()
+            PressFirstBaitTile() # The bait is read again before the next cast.
         else:
             logger.info("No bait is held: the row of held baits is empty.")
             run.bait_swaps = 2 # Nothing to swap to, the next pass digs worms.
