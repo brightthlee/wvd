@@ -1,8 +1,8 @@
 {
-  "notes": "修复了定时重启会反复重启的问题.",
-  "release_date": "2026-12-09 02:14:38",
-  "version": "3.3.6",
-  "release_notes": "https://github.com/brightthlee/wvd/releases/tag/3.3.6",
-  "md5": "1bc7dd65809e036d5226afdc1aa7106b",
-  "download_url": "https://github.com/brightthlee/wvd/releases/download/3.3.6/wvd_3.3.6.7z"
+  "release_notes": "https://github.com/brightthlee/wvd/releases/tag/3.4.5",
+  "download_url": "https://github.com/brightthlee/wvd/releases/download/3.4.5/wvd_3.4.5.7z",
+  "notes": "调整了红岩宫1f的标记位置, 因为在红岩宫中死亡会从1f开始. 更改后, mark_auto可以处理所有情况.\n增加了戳一下的时间间隔, 以避免总的尝试时间小于重启的最短时间导致无限重启.\n修复了不打boss的试炼在修复哈肯后继续无限点击导致无法回城的问题.",
+  "release_date": "2026-12-24 12:00:22",
+  "md5": "1f9b50fc917e5cac3ea8cf9bdcf18693",
+  "version": "3.4.5"
 }
